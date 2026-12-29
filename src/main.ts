@@ -8,6 +8,10 @@ import { BoatModel } from './render/boatModel';
 import { SceneView } from './render/scene';
 import { Trail } from './render/trail';
 import { WakeField, catamaranSlick, catamaranWakeEmitters } from './render/wake';
+import { buildLand } from './render/land';
+import { formatLatLon, toLatLon } from './world/geo';
+import { applyGrounding } from './world/grounding';
+import { loadTerrain, type Terrain } from './world/terrain';
 import { Hud } from './ui/hud';
 import { Keyboard } from './ui/input';
 import './style.css';
@@ -48,6 +52,17 @@ const wake = new WakeField(catamaranWakeEmitters(spec.hull.spacing, spec.loa / 2
 view.setWake(wake.texture, wake.centre, wake.size);
 const slick = catamaranSlick(spec.hull.spacing, -spec.loa / 2 + 0.6);
 view.setSlick(slick.texture, slick.centre, slick.size);
+
+// The coast is prebuilt by scripts/buildCoast.ts; until it loads the boat sails in open sea.
+let terrain: Terrain | null = null;
+let aground = false;
+loadTerrain(new URL('coast/forth', document.baseURI).href)
+  .then((loaded) => {
+    terrain = loaded;
+    view.scene.add(buildLand(loaded));
+    document.getElementById('attribution')!.textContent = `${loaded.meta.attribution} Not for navigation.`;
+  })
+  .catch((error: unknown) => console.error(error));
 const hud = new Hud(document.getElementById('hud')!);
 const keys = new Keyboard();
 
@@ -157,9 +172,11 @@ function frame(timestamp: number): void {
     accumulator += frameDt * timeScale;
     while (accumulator >= PHYSICS_DT) {
       if (pilot.mode !== 'off') controls.rudder = steer(pilot, pilotInputs(), spec.rudder.maxAngle, PHYSICS_DT);
+      const previous = state;
       const result = stepBoat(spec, state, controls, wind, PHYSICS_DT);
       state = result.state;
       telemetry = result.telemetry;
+      if (terrain) ({ state, aground } = applyGrounding(terrain, spec, previous, state));
       if (state.capsized) pilot.mode = 'off';
       accumulator -= PHYSICS_DT;
     }
@@ -179,7 +196,8 @@ function frame(timestamp: number): void {
 
   hudTimer -= frameDt;
   if (hudTimer <= 0) {
-    hud.update(state, controls, telemetry, paused, pilot, pilotMode);
+    const position = terrain ? formatLatLon(toLatLon(terrain.meta.origin, state)) : '';
+    hud.update(state, controls, telemetry, paused, pilot, pilotMode, { position, aground });
     hudTimer = 0.1;
   }
   keys.endFrame();

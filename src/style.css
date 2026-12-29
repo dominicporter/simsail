@@ -66,6 +66,11 @@ dd {
   min-width: 230px;
 }
 
+.instruments [data-f='position'] {
+  font-size: 11px;
+  white-space: nowrap;
+}
+
 .instruments .big {
   font-size: 44px;
   font-weight: 600;
@@ -86,7 +91,7 @@ dd {
 
 .dial {
   top: 16px;
-  left: 262px;
+  left: 272px;
   width: 150px;
   text-align: center;
 }
@@ -272,4 +277,16 @@ dd {
   .dial {
     display: none;
   }
+}
+
+#attribution {
+  position: fixed;
+  left: 50%;
+  bottom: 4px;
+  transform: translateX(-50%);
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.75);
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  white-space: nowrap;
 }

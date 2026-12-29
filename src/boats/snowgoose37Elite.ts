@@ -103,6 +103,7 @@ export const snowgoose37Elite: BoatSpec = {
   name: 'Prout Snowgoose 37 Elite',
   loa: LOA, // SOURCED
   beam: 4.95, // SOURCED
+  draft: 0.86, // SOURCED: 0.81–0.91 m
   displacementKg: 5500, // SOURCED: 5,500 kg from two sites, 5,216 kg from another; cruising load favours the higher figure
   hull: {
     count: 2,

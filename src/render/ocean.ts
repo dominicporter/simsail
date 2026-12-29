@@ -21,7 +21,10 @@ const vertexShader = /* glsl */ `
       height += uAmp[i] * sin(theta);
       slope += uAmp[i] * uK[i] * cos(theta) * uDir[i];
     }
-    world.y += height;
+    // The grid coarsens with distance, so fade the waves out before they alias.
+    float waveFade = 1.0 - smoothstep(1200.0, 3000.0, length(world.xz - cameraPosition.xz));
+    world.y += height * waveFade;
+    slope *= waveFade;
     vNormal = normalize(vec3(-slope.x, 1.0, -slope.y));
     vWorld = world.xyz;
     gl_Position = projectionMatrix * viewMatrix * world;
@@ -140,6 +143,24 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
+/**
+ * Keep the grid even out to `inner` metres from the centre, then spread the
+ * outer rings so the edge reaches the horizon. The spacing grows smoothly
+ * (r + c·(r − inner)³), so there is no visible seam.
+ */
+function stretchToHorizon(geometry: THREE.BufferGeometry, inner: number, edge: number, horizon: number): void {
+  const c = (horizon - edge) / (edge - inner) ** 3;
+  const position = geometry.attributes.position!;
+  for (let k = 0; k < position.count; k++) {
+    const x = position.getX(k);
+    const z = position.getZ(k);
+    const r = Math.max(Math.abs(x), Math.abs(z));
+    if (r <= inner) continue;
+    const scale = (r + c * (r - inner) ** 3) / r;
+    position.setXYZ(k, x * scale, 0, z * scale);
+  }
+}
+
 /** A 1×1 black texture: no wake. */
 function noWake(): THREE.Texture {
   const texture = new THREE.DataTexture(new Uint8Array(4), 1, 1);
@@ -156,10 +177,11 @@ export class Ocean {
   private readonly material: THREE.ShaderMaterial;
   private readonly cellSize: number;
 
-  constructor(sunDirection: THREE.Vector3, fogColour: THREE.Color, size = 3000, segments = 384) {
+  constructor(sunDirection: THREE.Vector3, fogColour: THREE.Color, fogDensity: number, size = 3000, segments = 384, horizon = 40000) {
     const geometry = new THREE.PlaneGeometry(size, size, segments, segments);
     geometry.rotateX(-Math.PI / 2);
     this.cellSize = size / segments;
+    stretchToHorizon(geometry, size / 3, size / 2, horizon);
 
     this.material = new THREE.ShaderMaterial({
       vertexShader,
@@ -175,7 +197,7 @@ export class Ocean {
         uDeepColour: { value: new THREE.Color(0x0b3a52) },
         uSkyColour: { value: new THREE.Color(0x9ec4dc) },
         uFogColour: { value: fogColour },
-        uFogDensity: { value: 0.0009 },
+        uFogDensity: { value: fogDensity },
         uWakeMap: { value: noWake() },
         uWakeCentre: { value: new THREE.Vector2() },
         uWakeSize: { value: 1 },

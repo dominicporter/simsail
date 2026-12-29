@@ -29,6 +29,7 @@ export class Hud {
         <div class="big"><span data-f="speed">0.0</span><small>kn</small></div>
         <div class="label" data-f="speedLabel">Boat speed</div>
         <dl>
+          <dt>Position</dt><dd data-f="position"></dd>
           <dt>Heading</dt><dd data-f="heading"></dd>
           <dt>True wind</dt><dd data-f="tw"></dd>
           <dt>TWA</dt><dd data-f="twa"></dd>
@@ -72,9 +73,11 @@ export class Hud {
     paused: boolean,
     pilot: Autopilot,
     pilotMode: Exclude<AutopilotMode, 'off'>,
+    place: { position: string; aground: boolean },
   ): void {
     this.updatePilot(pilot, pilotMode);
     const f = this.fields;
+    f.position!.textContent = place.position || '–';
     f.speed!.textContent = knots(t.boatSpeed).toFixed(1);
     f.speedLabel!.textContent = state.u < -0.05 ? 'Boat speed (going astern)' : 'Boat speed';
     f.heading!.textContent = bearing(state.heading);
@@ -119,7 +122,13 @@ export class Hud {
     this.dialApparent.setAttribute('transform', `rotate(${deg(t.awa)})`);
     this.dialRudder.setAttribute('transform', `rotate(${-deg(t.rudder)} 0 30)`);
 
-    const message = t.capsized ? 'Capsized. Press R to reset.' : paused ? 'Paused' : '';
+    const message = t.capsized
+      ? 'Capsized. Press R to reset.'
+      : place.aground
+        ? 'Aground. Sail or back off into deeper water, or press R to reset.'
+        : paused
+          ? 'Paused'
+          : '';
     this.banner.hidden = message === '';
     this.banner.textContent = message;
   }

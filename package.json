@@ -11,14 +11,17 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "polars": "tsx scripts/polars.ts"
+    "polars": "tsx scripts/polars.ts",
+    "coast": "tsx scripts/buildCoast.ts"
   },
   "dependencies": {
     "three": "^0.188.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/pngjs": "^6.0.5",
     "@types/three": "^0.188.0",
+    "pngjs": "^7.0.0",
     "tsx": "^4.23.17",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",

@@ -3,6 +3,9 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { Ocean } from './ocean';
 
+/** Haze: exp(−(density·distance)²) of the view gets through, about 30 km visibility. */
+const FOG_DENSITY = 0.00006;
+
 /** Renderer, camera, sky, lights and sea. */
 export class SceneView {
   readonly renderer: THREE.WebGLRenderer;
@@ -23,7 +26,7 @@ export class SceneView {
     this.renderer.shadowMap.enabled = true;
     container.appendChild(this.renderer.domElement);
 
-    this.camera = new THREE.PerspectiveCamera(55, container.clientWidth / container.clientHeight, 0.5, 20000);
+    this.camera = new THREE.PerspectiveCamera(55, container.clientWidth / container.clientHeight, 1, 60000);
     this.camera.position.set(-28, 12, 22);
     // Optional starting viewpoint for inspecting the model, e.g. ?camera=-20,1.5,0
     const requested = new URLSearchParams(window.location.search).get('camera')?.split(',').map(Number);
@@ -40,7 +43,8 @@ export class SceneView {
     const fogColour = new THREE.Color(0xb8cfdd);
 
     this.sky = new Sky();
-    this.sky.scale.setScalar(10000);
+    // Inside the far plane but beyond the most distant land, so it never hides it.
+    this.sky.scale.setScalar(50000);
     const skyUniforms = this.sky.material.uniforms;
     skyUniforms.rayleigh!.value = 1.4;
     skyUniforms.mieCoefficient!.value = 0.008;
@@ -48,7 +52,8 @@ export class SceneView {
     skyUniforms.sunPosition!.value.copy(sunDirection);
     this.scene.add(this.sky);
 
-    this.ocean = new Ocean(sunDirection, fogColour);
+    this.scene.fog = new THREE.FogExp2(fogColour, FOG_DENSITY);
+    this.ocean = new Ocean(sunDirection, fogColour, FOG_DENSITY);
     this.scene.add(this.ocean.mesh);
 
     this.scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x2a4a5a, 1.6));

@@ -1,0 +1,14 @@
+{
+  "name": "Firth of Forth",
+  "origin": {
+    "lat": 55.995,
+    "lon": -3.225
+  },
+  "cell": 40,
+  "cols": 1477,
+  "rows": 806,
+  "west": -13960,
+  "south": -7200,
+  "scale": 0.1,
+  "attribution": "Coastline © OpenStreetMap contributors (ODbL). Elevation: Mapzen Terrain Tiles (SRTM, EU-DEM, GEBCO)."
+}

@@ -65,6 +65,8 @@ export interface BoatSpec {
   loa: number;
   /** Overall beam, m. */
   beam: number;
+  /** Deepest point below the waterline, m. */
+  draft: number;
   displacementKg: number;
   hull: HullSpec;
   /** The hulls themselves acting as very low aspect ratio foils at a leeway angle. */

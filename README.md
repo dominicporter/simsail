@@ -2,7 +2,7 @@
 
 A 3D sailing simulator in the browser, with physics driven by a real boat's
 specification. The first boat is a **Prout Snowgoose 37 Elite** cruising
-catamaran.
+catamaran, sailing in the **Firth of Forth** from just off Granton, Edinburgh.
 
 ## Running it
 
@@ -12,6 +12,7 @@ npm run dev        # open http://localhost:5173
 npm test           # physics tests
 npm run polars     # print the boat's simulated polar table
 npm run build      # type-check and production build
+npm run coast      # rebuild the coastline data (only needed to change the area)
 ```
 
 ## Controls
@@ -94,9 +95,37 @@ to see the full table.
 The 3D model's shape comes from the same file (`snowgoose37EliteAppearance`),
 based on the sail plan and photos.
 
+## Coastline
+
+The land comes from open data, prebuilt into `public/coast/forth.bin` (a
+40 m height grid, Int16 decimetres) and `forth.json` (its origin, size and
+credits). The app loads those two files and makes no other requests.
+`scripts/buildCoast.ts` builds them:
+
+- **Where the land ends**: OpenStreetMap coastline ways from the Overpass API,
+  drawn into a 10 m mask. The sea is flood-filled from the start point, so
+  islands and headlands come out as land.
+- **The shape of the land**: AWS Terrain Tiles (Terrarium, zoom 12, about 21 m
+  per pixel here). Gentle shores are drawn as beaches, steep ones as rock.
+- **Depth**: only roughly. The sea bed is at least 2 m down and otherwise
+  follows the coarse bathymetry in the terrain tiles. The boat goes aground
+  where the water under either hull is shallower than its 0.86 m draft, and can
+  be sailed or blown back into deeper water.
+
+The area runs from the Forth bridges to the Isle of May, and from Fife to East
+Lothian. Downloads are cached in `scripts/.cache` (not committed), so rebuilding
+doesn't fetch them again.
+
+Coastline data © OpenStreetMap contributors, available under the
+[Open Database License](https://opendatacommons.org/licenses/odbl/). The
+derived grid in `public/coast` is under the same licence. Elevation from
+[Mapzen Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
+**Not for navigation.**
+
 ## Known gaps
 
 - The cutter staysail isn't modelled, and the genoa can't be goosewinged (poled out to windward).
 - Tacking hasn't been checked against owners' reports that tacks stall unless entered with speed.
 - No pitch or heave, and waves don't affect the boat.
 - No traveller, outhaul, twist or other sail controls yet.
+- No tides, tidal streams, buildings, harbour walls, buoys or lights, and depths are rough.
