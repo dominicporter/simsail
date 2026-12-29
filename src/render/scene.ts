@@ -91,6 +91,10 @@ export class SceneView {
     this.ocean.setWake(map, centre, size);
   }
 
+  setSlick(map: THREE.Texture, centre: THREE.Vector2, size: number): void {
+    this.ocean.setSlick(map, centre, size);
+  }
+
   render(time: number): void {
     this.controls.update();
     this.ocean.update(time, this.camera.position);

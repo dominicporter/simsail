@@ -38,6 +38,9 @@ const fragmentShader = /* glsl */ `
   uniform sampler2D uWakeMap;
   uniform vec2 uWakeCentre;
   uniform float uWakeSize;
+  uniform sampler2D uSlickMap;
+  uniform vec2 uSlickCentre;
+  uniform float uSlickSize;
   varying vec3 vWorld;
   varying vec3 vNormal;
 
@@ -73,7 +76,14 @@ const fragmentShader = /* glsl */ `
     float r0 = valueNoise(rippleUv);
     vec2 microGrad = vec2(valueNoise(rippleUv + vec2(0.2, 0.0)) - r0, valueNoise(rippleUv + vec2(0.0, 0.2)) - r0);
     float distanceFade = 1.0 - smoothstep(30.0, 250.0, length(cameraPosition - vWorld));
-    n = normalize(n + vec3(microGrad.x, 0.0, microGrad.y) * 0.9 * distanceFade);
+
+    // Slick: the smoothed band of water left along the boat's track, which lasts for minutes.
+    vec2 slickUv = vec2((vWorld.x - uSlickCentre.x) / uSlickSize + 0.5, (uSlickCentre.y - vWorld.z) / uSlickSize + 0.5);
+    float slick = 0.0;
+    if (all(greaterThan(slickUv, vec2(0.0))) && all(lessThan(slickUv, vec2(1.0)))) {
+      slick = clamp(texture2D(uSlickMap, slickUv).r, 0.0, 1.0);
+    }
+    n = normalize(n + vec3(microGrad.x, 0.0, microGrad.y) * 0.9 * distanceFade * (1.0 - 0.85 * slick));
 
     // Wake: churned water behind the hulls (r), crests at the edges of the wake (g), and boat speed (b).
     vec2 wakeUv = vec2((vWorld.x - uWakeCentre.x) / uWakeSize + 0.5, (uWakeCentre.y - vWorld.z) / uWakeSize + 0.5);
@@ -112,6 +122,9 @@ const fragmentShader = /* glsl */ `
     vec3 reflected = reflect(-view, n);
     float sparkle = pow(max(dot(reflected, uSunDirection), 0.0), 600.0);
     colour += sparkle * vec3(1.0, 0.95, 0.85) * 0.9;
+
+    // The slick reflects the sky more evenly, so it reads as a paler band.
+    colour = mix(colour, vec3(0.32, 0.52, 0.62), slick * 0.28);
 
     // Aerated water under the foam is paler and greener; then the foam itself.
     colour = mix(colour, vec3(0.28, 0.55, 0.6), clamp(churn * 0.6, 0.0, 0.45));
@@ -166,6 +179,9 @@ export class Ocean {
         uWakeMap: { value: noWake() },
         uWakeCentre: { value: new THREE.Vector2() },
         uWakeSize: { value: 1 },
+        uSlickMap: { value: noWake() },
+        uSlickCentre: { value: new THREE.Vector2() },
+        uSlickSize: { value: 1 },
       },
     });
 
@@ -179,6 +195,14 @@ export class Ocean {
     u.uWakeMap!.value = map;
     u.uWakeCentre!.value = centre;
     u.uWakeSize!.value = size;
+  }
+
+  /** Use a slick map (a WakeField drawn with the slick shader) to mark the boat's track. */
+  setSlick(map: THREE.Texture, centre: THREE.Vector2, size: number): void {
+    const u = this.material.uniforms;
+    u.uSlickMap!.value = map;
+    u.uSlickCentre!.value = centre;
+    u.uSlickSize!.value = size;
   }
 
   update(time: number, centre: THREE.Vector3): void {

@@ -7,7 +7,7 @@ import { ConstantWind } from './physics/wind';
 import { BoatModel } from './render/boatModel';
 import { SceneView } from './render/scene';
 import { Trail } from './render/trail';
-import { WakeField, catamaranWakeEmitters } from './render/wake';
+import { WakeField, catamaranSlick, catamaranWakeEmitters } from './render/wake';
 import { Hud } from './ui/hud';
 import { Keyboard } from './ui/input';
 import './style.css';
@@ -46,6 +46,8 @@ trail.line.visible = false;
 view.scene.add(trail.line);
 const wake = new WakeField(catamaranWakeEmitters(spec.hull.spacing, spec.loa / 2 - 0.9, -spec.loa / 2 + 0.6));
 view.setWake(wake.texture, wake.centre, wake.size);
+const slick = catamaranSlick(spec.hull.spacing, -spec.loa / 2 + 0.6);
+view.setSlick(slick.texture, slick.centre, slick.size);
 const hud = new Hud(document.getElementById('hud')!);
 const keys = new Keyboard();
 
@@ -94,6 +96,7 @@ function reset(): void {
   pilot.mode = 'off';
   trail.clear();
   wake.clear();
+  slick.clear();
 }
 
 function handleInput(dt: number): void {
@@ -164,8 +167,12 @@ function frame(timestamp: number): void {
 
   boat.update(state, telemetry, state.time);
   trail.add(state.east, -state.north);
-  if (!state.capsized) wake.emit(state.east, state.north, state.heading, telemetry.boatSpeed, state.time);
+  if (!state.capsized) {
+    wake.emit(state.east, state.north, state.heading, telemetry.boatSpeed, state.time);
+    slick.emit(state.east, state.north, state.heading, telemetry.boatSpeed, state.time);
+  }
   wake.render(view.renderer, state.time, state.east, -state.north);
+  slick.render(view.renderer, state.time, state.east, -state.north);
   boatPosition.set(state.east, 3, -state.north);
   view.follow(boatPosition);
   view.render(state.time);
