@@ -1,0 +1,275 @@
+:root {
+  --panel-bg: rgba(12, 24, 34, 0.72);
+  --panel-text: #e8f0f5;
+  --muted: #9db3c2;
+  --accent: #ffb347;
+  --true-wind: #5ec8ff;
+  --apparent-wind: #ff6b4a;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--panel-text);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #0b1c27;
+}
+
+#scene {
+  position: fixed;
+  inset: 0;
+}
+
+.panel {
+  position: fixed;
+  background: var(--panel-bg);
+  backdrop-filter: blur(6px);
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.panel h2 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  margin: 0;
+}
+
+dt {
+  color: var(--muted);
+}
+
+dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.instruments {
+  top: 16px;
+  left: 16px;
+  min-width: 230px;
+}
+
+.instruments .big {
+  font-size: 44px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.instruments .big small {
+  font-size: 16px;
+  margin-left: 4px;
+  color: var(--muted);
+}
+
+.instruments .label {
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.dial {
+  top: 16px;
+  left: 262px;
+  width: 150px;
+  text-align: center;
+}
+
+.dial svg {
+  width: 120px;
+  height: 120px;
+}
+
+.dial .ring {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.25);
+  stroke-width: 1.5;
+}
+
+.dial .hull {
+  fill: rgba(255, 255, 255, 0.85);
+}
+
+.dial .rudderline {
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.dial .truewind {
+  stroke: var(--true-wind);
+  stroke-width: 3;
+}
+
+.dial .truewind-head {
+  fill: var(--true-wind);
+}
+
+.dial .appwind {
+  stroke: var(--apparent-wind);
+  stroke-width: 3;
+}
+
+.dial .appwind-head {
+  fill: var(--apparent-wind);
+}
+
+.dial .legend {
+  font-size: 11px;
+}
+
+.dial .legend .t {
+  color: var(--true-wind);
+}
+
+.dial .legend .a {
+  color: var(--apparent-wind);
+}
+
+.sails {
+  bottom: 16px;
+  left: 16px;
+  width: 340px;
+}
+
+.sails .row {
+  display: grid;
+  grid-template-columns: 90px 1fr 80px;
+  align-items: center;
+  gap: 10px;
+  margin: 3px 0;
+}
+
+.sails .bar {
+  height: 8px;
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.sails .bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.sails em {
+  font-style: normal;
+  color: var(--muted);
+  text-align: right;
+}
+
+.settings {
+  top: 16px;
+  right: 16px;
+  width: 230px;
+}
+
+.settings label {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.settings label span {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+}
+
+.settings input[type='range'] {
+  width: 100%;
+}
+
+.settings .inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings button,
+.settings select {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--panel-text);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font: inherit;
+}
+
+.autopilot {
+  top: 200px;
+  right: 16px;
+  width: 230px;
+}
+
+.autopilot .pilot-row {
+  display: flex;
+  gap: 6px;
+}
+
+.autopilot .pilot-row button {
+  flex: 1;
+}
+
+.autopilot button {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--panel-text);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 6px;
+  padding: 4px 6px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.autopilot button.on {
+  background: var(--accent);
+  color: #1a1a1a;
+  border-color: var(--accent);
+}
+
+.autopilot .pilot-target {
+  margin: 8px 0;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.help {
+  bottom: 16px;
+  right: 16px;
+  width: 300px;
+}
+
+.banner {
+  position: fixed;
+  top: 40%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--panel-bg);
+  padding: 14px 24px;
+  border-radius: 10px;
+  font-size: 20px;
+}
+
+@media (max-width: 900px) {
+  .help,
+  .dial {
+    display: none;
+  }
+}

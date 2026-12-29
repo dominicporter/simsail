@@ -1,0 +1,286 @@
+import * as THREE from 'three';
+import type { BoatAppearance } from '../boats/appearance';
+import type { BoatState, Telemetry } from '../physics/boat';
+import type { BoatSpec } from '../physics/boatSpec';
+import {
+  coachroofGeometry,
+  hullColourTexture,
+  hullDeckGeometry,
+  hullGeometry,
+  keelGeometry,
+  nacelleGeometry,
+  sheerPoint,
+} from './hullGeometry';
+import { RigModel } from './rig';
+import { sampleWaves } from './waves';
+
+/**
+ * Catamaran model built from the boat spec and its appearance data.
+ *
+ * Scene axes: x = east, y = up, z = south. In the boat's local frame forward
+ * is −z and starboard is +x, so a position x metres forward of the CG maps to
+ * local z = −x.
+ */
+export class BoatModel {
+  readonly root = new THREE.Group();
+  private readonly hullGroup = new THREE.Group();
+  private readonly rudders: THREE.Object3D[] = [];
+  private readonly rig: RigModel;
+
+  constructor(spec: BoatSpec, look: BoatAppearance) {
+    this.root.add(this.hullGroup);
+    const { colours } = look;
+    const halfSpacing = spec.hull.spacing / 2;
+    const deckHeight = spec.rig.deckHeight;
+
+    const hullSkin = new THREE.MeshStandardMaterial({
+      map: hullColourTexture(colours),
+      roughness: 0.4,
+      side: THREE.DoubleSide,
+    });
+    const gelcoat = new THREE.MeshStandardMaterial({ color: colours.topsides, roughness: 0.45, side: THREE.DoubleSide });
+    const deck = new THREE.MeshStandardMaterial({ color: colours.deck, roughness: 0.8, side: THREE.DoubleSide });
+    const antifoul = new THREE.MeshStandardMaterial({ color: colours.antifouling, roughness: 0.85 });
+    const glass = new THREE.MeshStandardMaterial({
+      color: colours.windowBand,
+      roughness: 0.15,
+      metalness: 0.4,
+      side: THREE.DoubleSide,
+    });
+    const canvas = new THREE.MeshStandardMaterial({ color: colours.canvas, roughness: 0.9, side: THREE.DoubleSide });
+    const steel = new THREE.MeshStandardMaterial({ color: 0xd5d9dd, roughness: 0.25, metalness: 0.8 });
+    const spar = new THREE.MeshStandardMaterial({ color: 0xc8ccd0, roughness: 0.3, metalness: 0.7 });
+    const sailcloth = new THREE.MeshStandardMaterial({ color: 0xfbfaf5, roughness: 0.85, side: THREE.DoubleSide });
+
+    const add = (mesh: THREE.Mesh, shadow = true) => {
+      mesh.castShadow = shadow;
+      mesh.receiveShadow = true;
+      this.hullGroup.add(mesh);
+      return mesh;
+    };
+
+    // Hulls, side decks, keels, skegs and rudders.
+    const hullGeo = hullGeometry(look.hull, spec.loa);
+    const deckGeo = hullDeckGeometry(look.hull, spec.loa);
+    const keelGeo = keelGeometry(look.keel, look.hull.maxDepth);
+    for (const side of [-1, 1]) {
+      const x = side * halfSpacing;
+      add(new THREE.Mesh(hullGeo, hullSkin)).position.x = x;
+      add(new THREE.Mesh(deckGeo, deck)).position.x = x;
+      add(new THREE.Mesh(keelGeo, antifoul)).position.x = x;
+
+      const rudderX = spec.rudder.centreOfPressure.x;
+      const skeg = add(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.45, 0.7), antifoul));
+      skeg.position.set(x, -0.42, -(rudderX + 0.55));
+
+      const rudderPivot = new THREE.Group();
+      rudderPivot.position.set(x, -0.25, -(rudderX + 0.15));
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.55, 0.42), antifoul);
+      blade.position.set(0, -0.3, 0.2);
+      rudderPivot.add(blade);
+      this.hullGroup.add(rudderPivot);
+      this.rudders.push(rudderPivot);
+    }
+
+    // Bridgedeck between the hulls, with the nacelle underneath.
+    const bd = look.bridgedeck;
+    const bridgedeck = add(
+      new THREE.Mesh(
+        new THREE.BoxGeometry(spec.hull.spacing, deckHeight - bd.undersideHeight, bd.frontX - bd.backX),
+        gelcoat,
+      ),
+    );
+    bridgedeck.position.set(0, (deckHeight + bd.undersideHeight) / 2, -(bd.frontX + bd.backX) / 2);
+    const foredeck = add(new THREE.Mesh(new THREE.PlaneGeometry(spec.hull.spacing, bd.frontX - bd.backX), deck), false);
+    foredeck.rotation.x = -Math.PI / 2;
+    foredeck.position.set(0, deckHeight + 0.006, -(bd.frontX + bd.backX) / 2);
+    add(new THREE.Mesh(nacelleGeometry(look.nacelle, bd.undersideHeight + 0.02), gelcoat));
+
+    // Flush foredeck hatches.
+    for (const [hx, hz] of [
+      [-0.55, 3.4],
+      [0.55, 3.4],
+      [0, 2.9],
+    ] as const) {
+      const hatch = add(new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.03, 0.6), glass), false);
+      hatch.position.set(hx, deckHeight + 0.02, -hz);
+    }
+
+    // Coachroof with its dark window band.
+    const c = look.coachroof;
+    add(new THREE.Mesh(coachroofGeometry(c, deckHeight), gelcoat));
+    const bandBottom = deckHeight + 0.42;
+    const bandTop = c.roofHeight - 0.2;
+    const slopeX = (y: number) => c.frontX + ((c.windscreenTopX - c.frontX) * (y - deckHeight)) / (c.roofHeight - deckHeight);
+    const band = new THREE.Shape();
+    band.moveTo(c.backX + 0.2, bandBottom);
+    band.lineTo(slopeX(bandBottom) - 0.15, bandBottom);
+    band.lineTo(slopeX(bandTop) - 0.15, bandTop);
+    band.lineTo(c.backX + 0.2, bandTop);
+    const bandGeo = new THREE.ShapeGeometry(band);
+    bandGeo.rotateY(Math.PI / 2);
+    for (const side of [-1, 1]) {
+      const sideBand = add(new THREE.Mesh(bandGeo, glass), false);
+      sideBand.position.x = side * (c.halfWidth + 0.065);
+    }
+    const screenAt = (f: number, across: number) => {
+      const y = deckHeight + f * (c.roofHeight - deckHeight);
+      return new THREE.Vector3(across, y, -(slopeX(y) + 0.07));
+    };
+    const w = c.halfWidth - 0.15;
+    add(
+      new THREE.Mesh(quad(screenAt(0.4, -w), screenAt(0.4, w), screenAt(0.85, w), screenAt(0.85, -w)), glass),
+      false,
+    );
+
+    // Cockpit sole between the hulls, aft of the coachroof.
+    const cockpitLength = bd.backX - look.cockpit.backX;
+    const soleDepth = look.cockpit.soleHeight - bd.undersideHeight;
+    const sole = add(new THREE.Mesh(new THREE.BoxGeometry(spec.hull.spacing, soleDepth, cockpitLength), deck));
+    sole.position.set(0, bd.undersideHeight + soleDepth / 2, -(bd.backX + look.cockpit.backX) / 2);
+
+    const wheel = add(new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.025, 8, 24), steel));
+    wheel.position.set(halfSpacing - 0.8, deckHeight + 0.45, -(c.backX - 0.6));
+
+    // Cockpit enclosure: a windscreen rising from the back of the coachroof to a flat hard top
+    // just under the boom, running back to the end of the cockpit, with cloth sides and back.
+    const e = look.cockpitEnclosure;
+    const aft = e.backX;
+    const roofThickness = 0.07;
+    const hardTopShape = new THREE.Shape();
+    hardTopShape.moveTo(c.backX, c.roofHeight);
+    hardTopShape.lineTo(e.windscreenTopX, e.roofHeight);
+    hardTopShape.lineTo(aft, e.roofHeight);
+    hardTopShape.lineTo(aft, e.roofHeight - roofThickness);
+    hardTopShape.lineTo(e.windscreenTopX - 0.03, e.roofHeight - roofThickness);
+    hardTopShape.lineTo(c.backX - 0.06, c.roofHeight);
+    const hardTopGeo = new THREE.ExtrudeGeometry(hardTopShape, { depth: 2 * e.halfWidth, bevelEnabled: false });
+    hardTopGeo.rotateY(Math.PI / 2);
+    hardTopGeo.translate(-e.halfWidth, 0, 0);
+    add(new THREE.Mesh(hardTopGeo, gelcoat));
+
+    const cockpitScreenAt = (f: number, across: number) => {
+      const x = c.backX + f * (e.windscreenTopX - c.backX);
+      const y = c.roofHeight + f * (e.roofHeight - c.roofHeight);
+      return new THREE.Vector3(across, y + 0.02, -(x + 0.02));
+    };
+    const sw = e.halfWidth - 0.12;
+    add(
+      new THREE.Mesh(
+        quad(cockpitScreenAt(0.12, -sw), cockpitScreenAt(0.12, sw), cockpitScreenAt(0.9, sw), cockpitScreenAt(0.9, -sw)),
+        glass,
+      ),
+      false,
+    );
+
+    const clear = new THREE.MeshStandardMaterial({
+      color: colours.clearPanel,
+      roughness: 0.1,
+      metalness: 0.2,
+      transparent: true,
+      opacity: 0.5,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const under = e.roofHeight - roofThickness;
+    const sideShape = new THREE.Shape();
+    sideShape.moveTo(c.backX, deckHeight);
+    sideShape.lineTo(c.backX, c.roofHeight);
+    sideShape.lineTo(e.windscreenTopX, under);
+    sideShape.lineTo(aft, under);
+    sideShape.lineTo(aft, deckHeight);
+    const sideGeo = new THREE.ShapeGeometry(sideShape);
+    sideGeo.rotateY(Math.PI / 2);
+    const windowShape = new THREE.Shape();
+    windowShape.moveTo(e.windscreenTopX - 0.3, deckHeight + 0.55);
+    windowShape.lineTo(aft + 0.3, deckHeight + 0.55);
+    windowShape.lineTo(aft + 0.3, under - 0.18);
+    windowShape.lineTo(e.windscreenTopX - 0.3, under - 0.18);
+    const windowGeo = new THREE.ShapeGeometry(windowShape);
+    windowGeo.rotateY(Math.PI / 2);
+    for (const side of [-1, 1]) {
+      add(new THREE.Mesh(sideGeo, canvas), false).position.x = side * (e.halfWidth - 0.01);
+      add(new THREE.Mesh(windowGeo, clear), false).position.x = side * (e.halfWidth + 0.005);
+    }
+    const backHeight = under - deckHeight;
+    const backPanel = add(new THREE.Mesh(new THREE.PlaneGeometry(2 * e.halfWidth, backHeight), canvas), false);
+    backPanel.position.set(0, deckHeight + backHeight / 2, -aft);
+    const backWindow = add(
+      new THREE.Mesh(new THREE.PlaneGeometry(2 * e.halfWidth - 0.7, backHeight - 0.75), clear),
+      false,
+    );
+    backWindow.position.set(0, deckHeight + 0.55 + (backHeight - 0.75) / 2, -aft + 0.01);
+
+    // Guardrails, stanchions and bow pulpits.
+    const railHeight = 0.6;
+    for (const side of [-1, 1]) {
+      const x = side * halfSpacing;
+      const rail: THREE.Vector3[] = [];
+      for (let i = 0; i <= 14; i++) {
+        const s = 0.04 + (0.88 * i) / 14;
+        const p = sheerPoint(look.hull, spec.loa, s, side);
+        p.x = x + p.x * 0.92;
+        const stanchionBase = p.clone();
+        p.y += railHeight;
+        rail.push(p);
+        if (i % 2 === 0) this.hullGroup.add(tube(stanchionBase, p, 0.018, steel));
+      }
+      // Pulpit around the bow, back along the inner edge.
+      const bowTip = sheerPoint(look.hull, spec.loa, 0.99, side);
+      bowTip.x = x;
+      bowTip.y += railHeight;
+      const inner = sheerPoint(look.hull, spec.loa, 0.88, -side);
+      inner.x = x + inner.x * 0.92;
+      inner.y += railHeight;
+      rail.push(bowTip, inner);
+      for (let i = 0; i < rail.length - 1; i++) {
+        this.hullGroup.add(tube(rail[i]!, rail[i + 1]!, 0.014, steel));
+        // Lower guardwire, halfway up.
+        const lowA = rail[i]!.clone();
+        const lowB = rail[i + 1]!.clone();
+        lowA.y -= railHeight / 2;
+        lowB.y -= railHeight / 2;
+        this.hullGroup.add(tube(lowA, lowB, 0.006, steel));
+      }
+      const pulpitLegFront = bowTip.clone();
+      pulpitLegFront.y -= railHeight;
+      this.hullGroup.add(tube(pulpitLegFront, bowTip, 0.018, steel));
+    }
+
+    this.rig = new RigModel(spec, { spar, sailcloth, cover: canvas });
+    this.hullGroup.add(this.rig.group);
+  }
+
+  update(state: BoatState, telemetry: Telemetry, time: number): void {
+    const x = state.east;
+    const z = -state.north;
+    const waves = sampleWaves(x, z, time);
+
+    this.root.position.set(x, waves.height * 0.8, z);
+    this.root.rotation.set(0, -state.heading, 0);
+
+    // Wave slope along and across the boat, for visual pitch and roll only.
+    const sinH = Math.sin(state.heading);
+    const cosH = Math.cos(state.heading);
+    const slopeForward = waves.slopeX * sinH - waves.slopeZ * cosH;
+    const slopeStarboard = waves.slopeX * cosH + waves.slopeZ * sinH;
+    this.hullGroup.rotation.set(Math.atan(slopeForward) * 0.6, 0, -state.heel + Math.atan(slopeStarboard) * 0.3);
+
+    this.rig.update(state, telemetry, time);
+    for (const rudder of this.rudders) rudder.rotation.y = telemetry.rudder;
+  }
+}
+
+function quad(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry().setFromPoints([a, b, c, a, c, d]);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function tube(from: THREE.Vector3, to: THREE.Vector3, radius: number, material: THREE.Material): THREE.Mesh {
+  const length = from.distanceTo(to);
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 6), material);
+  mesh.position.copy(from).add(to).multiplyScalar(0.5);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
+  return mesh;
+}

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>simsail</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <div id="scene"></div>
+    <div id="hud"></div>
+
+    <div class="panel settings">
+      <h2>Conditions</h2>
+      <label>
+        <span>Wind speed <output id="wind-speed-value"></output></span>
+        <input id="wind-speed" type="range" min="0" max="40" step="1" value="12" />
+      </label>
+      <label>
+        <span>Wind from <output id="wind-dir-value"></output></span>
+        <input id="wind-dir" type="range" min="0" max="359" step="1" value="0" />
+      </label>
+      <label class="inline">
+        <span>Time</span>
+        <select id="time-scale">
+          <option value="0.5">½×</option>
+          <option value="1" selected>1×</option>
+          <option value="2">2×</option>
+          <option value="4">4×</option>
+        </select>
+        <button id="reset" type="button">Reset</button>
+      </label>
+    </div>
+
+    <div class="panel autopilot">
+      <h2>Autopilot</h2>
+      <div class="pilot-row">
+        <button id="pilot-toggle" type="button">Engage</button>
+        <button id="pilot-mode" type="button">Compass</button>
+      </div>
+      <div class="pilot-target" id="pilot-target">Standby</div>
+      <div class="pilot-row">
+        <button type="button" data-pilot-adjust="-10">−10</button>
+        <button type="button" data-pilot-adjust="-1">−1</button>
+        <button type="button" data-pilot-adjust="1">+1</button>
+        <button type="button" data-pilot-adjust="10">+10</button>
+      </div>
+    </div>
+
+    <div class="panel help">
+      <h2>Controls</h2>
+      <dl>
+        <dt>← → / A D</dt><dd>Helm (stays where you leave it); with the autopilot on, course ±1°, Shift ±10°</dd>
+        <dt>H</dt><dd>Engage / disengage the autopilot</dd>
+        <dt>V</dt><dd>Autopilot mode: compass or wind angle</dd>
+        <dt>C</dt><dd>Centre helm (disengages the autopilot)</dd>
+        <dt>W / S</dt><dd>Trim / ease mainsheet</dd>
+        <dt>E / Q</dt><dd>Trim / ease genoa sheet</dd>
+        <dt>M</dt><dd>Hoist or lower the main</dd>
+        <dt>Z / X</dt><dd>Reef / shake out a reef in the main</dd>
+        <dt>J</dt><dd>Roll the genoa fully away or out</dd>
+        <dt>F / G</dt><dd>Hold to roll the genoa in / out</dd>
+        <dt>B</dt><dd>Hold to back the genoa (helps the bow round in a tack or out of irons)</dd>
+        <dt>T</dt><dd>Show or hide the track line</dd>
+        <dt>P / R</dt><dd>Pause / reset</dd>
+        <dt>Mouse</dt><dd>Drag to orbit, scroll to zoom</dd>
+      </dl>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

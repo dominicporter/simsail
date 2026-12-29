@@ -1,0 +1,102 @@
+# simsail
+
+A 3D sailing simulator in the browser, with physics driven by a real boat's
+specification. The first boat is a **Prout Snowgoose 37 Elite** cruising
+catamaran.
+
+## Running it
+
+```sh
+npm install
+npm run dev        # open http://localhost:5173
+npm test           # physics tests
+npm run polars     # print the boat's simulated polar table
+npm run build      # type-check and production build
+```
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| ← → or A D | Helm. The wheel stays where you leave it. With the autopilot on: course ±1°, Shift ±10° |
+| H | Engage / disengage the autopilot |
+| V | Autopilot mode: compass heading or apparent wind angle |
+| C | Centre the helm (disengages the autopilot) |
+| W / S | Trim / ease the mainsheet |
+| E / Q | Trim / ease the genoa sheet |
+| M | Hoist or lower the main |
+| Z / X | Put in / shake out a reef in the main (two reefs) |
+| J | Roll the genoa fully away or out |
+| F / G | Hold to roll the genoa in / out partway |
+| B | Hold to back the genoa: it stays on its side as the bow comes through the wind |
+| T | Show or hide the track line |
+| P / R | Pause / reset |
+| Mouse | Drag to orbit, scroll to zoom |
+
+Wind speed, wind direction and time speed are set in the top-right panel.
+Add `?camera=x,y,z` to the URL to start the camera at a particular spot.
+
+### Tacking and getting out of irons
+
+Like the real boat, the Snowgoose is slow through the wind: long shallow keels, the mast well aft and a lot of windage. To tack reliably:
+
+1. Sail a little free of close-hauled first so the boat has speed.
+2. Put the helm hard over and **hold B** to back the genoa. It stays on the old side and the wind on its back pushes the bow round.
+3. Let go of B once the wind is well round on the new side (the genoa then crosses over) and steer on to the new course.
+
+If you do stall head to wind the boat starts going backwards (the speed readout says "going astern"). Hold B to back the genoa, ease the main right out (S), and remember the rudder works the other way round going astern: put the helm over so the bow is pushed away from the wind. When the wind is about 60° off the bow, let go of B, steer on to a reach and sheet the main in once the boat is moving.
+
+## How the physics works
+
+Everything in `src/physics` is plain TypeScript with no graphics code, so it
+can be tested and run headless.
+
+- **Motion**: four degrees of freedom (surge, sway, yaw, roll), including
+  added mass and the cross-coupling terms of a rotating body frame.
+  Semi-implicit Euler at 120 Hz.
+- **Sails** (`sail.ts`): lift and drag from the apparent wind. The sheet sets
+  how far the sail may swing out, so easing too far makes it luff and
+  over-trimming stalls it. Hoisting, reefing and furling take a few seconds,
+  and shrink the sail and lower its centre of effort. When running, the main
+  blankets part of the genoa.
+- **Keels, rudders and hulls** (`foil.ts`): finite-wing lift with stall,
+  flat-plate behaviour beyond it. Leeway emerges from the balance between
+  sail side force and appendage lift.
+- **Hull resistance** (`hull.ts`): ITTC-57 friction on a Denny–Mumford wetted
+  area, plus residuary (wave-making) resistance tabulated against Froude
+  number.
+- **Catamaran stability** (`boat.ts`): righting moment rises until the
+  windward hull lifts, then falls away towards capsize. Flying a hull takes
+  that hull's keel and rudder out of the water.
+- **Autopilot** (`autopilot.ts`): holds a compass heading or an apparent wind
+  angle, steering with PID on the course error plus yaw-rate damping, and a
+  rudder drive limited to 8°/s.
+- **Wind** (`wind.ts`): sampled by position and time through a `WindField`
+  interface, so gusts, shifts and wind shadow from land can be added later.
+
+Waves are visual only for now: the physics treats the sea as flat.
+
+## Boat data
+
+`src/boats/snowgoose37Elite.ts` tags every value as **SOURCED** (brokers, data
+sites, a 2008 Sailing Magazine review), **DRAWING** (measured off the published
+sail plan), **ESTIMATE** or **TUNING**, and lists its sources. No official
+Prout specification or published polar has turned up.
+
+The tuning parameters are calibrated against owners' reports, which are
+recorded as `CALIBRATION_TARGETS` and checked by
+`src/boats/snowgoose37Elite.test.ts`: about 45–50° best pointing, 3.5–4 kn
+close-hauled, 6–7 kn reaching in moderate wind, little heel and neutral helm.
+Owners sail in real seas and the simulated sea is flat, so the model is about
+half a knot to a knot quicker upwind and in strong winds. Run `npm run polars`
+to see the full table.
+
+The 3D model's shape comes from the same file (`snowgoose37EliteAppearance`),
+based on the sail plan and photos.
+
+## Known gaps
+
+- The cutter staysail isn't modelled, and the genoa can't be goosewinged (poled out to windward).
+- Tacking hasn't been checked against owners' reports that tacks stall unless entered with speed.
+- No pitch or heave, and waves don't affect the boat.
+- No traveller, outhaul, twist or other sail controls yet.

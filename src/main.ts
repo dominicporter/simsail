@@ -1,0 +1,182 @@
+import * as THREE from 'three';
+import { snowgoose37Elite, snowgoose37EliteAppearance } from './boats/snowgoose37Elite';
+import { adjustTarget, createAutopilot, engage, steer, type AutopilotMode } from './physics/autopilot';
+import { initialState, stepBoat, type BoatState, type Controls, type Telemetry } from './physics/boat';
+import { DEG, KNOT, clamp } from './physics/units';
+import { ConstantWind } from './physics/wind';
+import { BoatModel } from './render/boatModel';
+import { SceneView } from './render/scene';
+import { Trail } from './render/trail';
+import { WakeField, catamaranWakeEmitters } from './render/wake';
+import { Hud } from './ui/hud';
+import { Keyboard } from './ui/input';
+import './style.css';
+
+const spec = snowgoose37Elite;
+const PHYSICS_DT = 1 / 120;
+const HELM_RATE = 25 * DEG; // per second
+const SHEET_RATE = 0.25; // fraction of full travel per second
+const FURL_RATE = 0.2; // fraction of the genoa per second while the key is held
+
+const wind = new ConstantWind(12 * KNOT, 0);
+
+function startState(): BoatState {
+  // Beam reach on starboard tack (wind from the right), already moving.
+  return initialState({ heading: 270 * DEG, u: 4 * KNOT });
+}
+
+function startControls(): Controls {
+  return { rudder: 0, mainSheet: 0.6, jibSheet: 0.5, mainHoist: 1, jibHoist: 1, mainReef: 0 };
+}
+
+let state = startState();
+let controls = startControls();
+let telemetry: Telemetry = stepBoat(spec, state, controls, wind, 0).telemetry;
+let paused = false;
+let timeScale = 1;
+const pilot = createAutopilot();
+/** Mode the pilot uses when next engaged. */
+let pilotMode: Exclude<AutopilotMode, 'off'> = 'compass';
+
+const view = new SceneView(document.getElementById('scene')!);
+const boat = new BoatModel(spec, snowgoose37EliteAppearance);
+view.scene.add(boat.root);
+const trail = new Trail();
+trail.line.visible = false;
+view.scene.add(trail.line);
+const wake = new WakeField(catamaranWakeEmitters(spec.hull.spacing, spec.loa / 2 - 0.9, -spec.loa / 2 + 0.6));
+view.setWake(wake.texture, wake.centre, wake.size);
+const hud = new Hud(document.getElementById('hud')!);
+const keys = new Keyboard();
+
+// Wind and simulation settings.
+const windSpeedInput = document.getElementById('wind-speed') as HTMLInputElement;
+const windDirInput = document.getElementById('wind-dir') as HTMLInputElement;
+const windSpeedLabel = document.getElementById('wind-speed-value')!;
+const windDirLabel = document.getElementById('wind-dir-value')!;
+const timeScaleInput = document.getElementById('time-scale') as HTMLSelectElement;
+
+function syncWind(): void {
+  wind.speed = Number(windSpeedInput.value) * KNOT;
+  wind.fromDirection = Number(windDirInput.value) * DEG;
+  windSpeedLabel.textContent = `${windSpeedInput.value} kn`;
+  windDirLabel.textContent = `${windDirInput.value.padStart(3, '0')}°`;
+}
+windSpeedInput.addEventListener('input', syncWind);
+windDirInput.addEventListener('input', syncWind);
+timeScaleInput.addEventListener('change', () => (timeScale = Number(timeScaleInput.value)));
+document.getElementById('reset')!.addEventListener('click', reset);
+syncWind();
+
+// Autopilot.
+const pilotInputs = () => ({ heading: state.heading, yawRate: state.r, awa: telemetry.awa });
+
+function togglePilot(): void {
+  if (pilot.mode === 'off') engage(pilot, pilotMode, pilotInputs(), controls.rudder);
+  else pilot.mode = 'off';
+}
+
+function switchPilotMode(): void {
+  pilotMode = pilotMode === 'compass' ? 'wind' : 'compass';
+  // Switching while engaged holds whatever the boat is doing now, in the new mode.
+  if (pilot.mode !== 'off') engage(pilot, pilotMode, pilotInputs(), controls.rudder);
+}
+
+document.getElementById('pilot-toggle')!.addEventListener('click', togglePilot);
+document.getElementById('pilot-mode')!.addEventListener('click', switchPilotMode);
+document.querySelectorAll<HTMLButtonElement>('[data-pilot-adjust]').forEach((button) =>
+  button.addEventListener('click', () => adjustTarget(pilot, Number(button.dataset.pilotAdjust) * DEG)),
+);
+
+function reset(): void {
+  state = startState();
+  controls = startControls();
+  pilot.mode = 'off';
+  trail.clear();
+  wake.clear();
+}
+
+function handleInput(dt: number): void {
+  if (keys.wasPressed('KeyP')) paused = !paused;
+  if (keys.wasPressed('KeyR')) reset();
+  if (keys.wasPressed('KeyT')) trail.line.visible = !trail.line.visible;
+  if (keys.wasPressed('KeyM')) controls.mainHoist = controls.mainHoist > 0 ? 0 : 1;
+  if (keys.wasPressed('KeyJ')) controls.jibHoist = controls.jibHoist > 0 ? 0 : 1;
+  const maxReefs = spec.sails.main.reefs.length;
+  if (keys.wasPressed('KeyZ')) controls.mainReef = Math.min(maxReefs, controls.mainReef + 1);
+  if (keys.wasPressed('KeyX')) controls.mainReef = Math.max(0, controls.mainReef - 1);
+  // Holding F or G drives the furler; the genoa follows at its own pace.
+  if (keys.isHeld('KeyF')) controls.jibHoist = clamp(Math.min(controls.jibHoist, state.jibHoist + 0.05) - FURL_RATE * dt, 0, 1);
+  if (keys.isHeld('KeyG')) controls.jibHoist = clamp(Math.max(controls.jibHoist, state.jibHoist - 0.05) + FURL_RATE * dt, 0, 1);
+  if (keys.wasPressed('KeyH')) togglePilot();
+  if (keys.wasPressed('KeyV')) switchPilotMode();
+  if (keys.wasPressed('KeyC')) {
+    pilot.mode = 'off';
+    controls.rudder = 0;
+  }
+
+  if (pilot.mode !== 'off') {
+    // With the pilot engaged, the helm keys change its course: 1° per press, 10° with Shift.
+    for (const [code, direction] of [
+      ['ArrowLeft', -1],
+      ['KeyA', -1],
+      ['ArrowRight', 1],
+      ['KeyD', 1],
+    ] as const) {
+      const press = keys.press(code);
+      if (press !== 'none') adjustTarget(pilot, direction * (press === 'shift' ? 10 : 1) * DEG);
+    }
+  } else {
+    const maxRudder = spec.rudder.maxAngle;
+    if (keys.isHeld('ArrowLeft', 'KeyA')) controls.rudder = clamp(controls.rudder - HELM_RATE * dt, -maxRudder, maxRudder);
+    if (keys.isHeld('ArrowRight', 'KeyD')) controls.rudder = clamp(controls.rudder + HELM_RATE * dt, -maxRudder, maxRudder);
+  }
+
+  if (keys.isHeld('KeyW')) controls.mainSheet = clamp(controls.mainSheet - SHEET_RATE * dt, 0, 1);
+  if (keys.isHeld('KeyS')) controls.mainSheet = clamp(controls.mainSheet + SHEET_RATE * dt, 0, 1);
+  if (keys.isHeld('KeyE')) controls.jibSheet = clamp(controls.jibSheet - SHEET_RATE * dt, 0, 1);
+  if (keys.isHeld('KeyQ')) controls.jibSheet = clamp(controls.jibSheet + SHEET_RATE * dt, 0, 1);
+  // Hold B to keep the genoa on the side it is on as the bow comes through the wind (backing it).
+  controls.jibBacked = keys.isHeld('KeyB');
+}
+
+const timer = new THREE.Timer();
+let accumulator = 0;
+let hudTimer = 0;
+const boatPosition = new THREE.Vector3();
+
+function frame(timestamp: number): void {
+  timer.update(timestamp);
+  const frameDt = Math.min(timer.getDelta(), 0.1);
+  handleInput(frameDt);
+
+  if (!paused) {
+    accumulator += frameDt * timeScale;
+    while (accumulator >= PHYSICS_DT) {
+      if (pilot.mode !== 'off') controls.rudder = steer(pilot, pilotInputs(), spec.rudder.maxAngle, PHYSICS_DT);
+      const result = stepBoat(spec, state, controls, wind, PHYSICS_DT);
+      state = result.state;
+      telemetry = result.telemetry;
+      if (state.capsized) pilot.mode = 'off';
+      accumulator -= PHYSICS_DT;
+    }
+  }
+
+  boat.update(state, telemetry, state.time);
+  trail.add(state.east, -state.north);
+  if (!state.capsized) wake.emit(state.east, state.north, state.heading, telemetry.boatSpeed, state.time);
+  wake.render(view.renderer, state.time, state.east, -state.north);
+  boatPosition.set(state.east, 3, -state.north);
+  view.follow(boatPosition);
+  view.render(state.time);
+
+  hudTimer -= frameDt;
+  if (hudTimer <= 0) {
+    hud.update(state, controls, telemetry, paused, pilot, pilotMode);
+    hudTimer = 0.1;
+  }
+  keys.endFrame();
+  requestAnimationFrame(frame);
+}
+
+requestAnimationFrame(frame);
