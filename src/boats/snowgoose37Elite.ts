@@ -133,9 +133,12 @@ export const snowgoose37Elite: BoatSpec = {
   canoeBody: appendage({
     count: 2,
     area: 10.3 * 0.5,
-    aspectRatio: 0.1,
-    x: 0.2, // TUNING: owners report essentially neutral helm
-    asternX: -0.2, // the hull is nearly symmetric, so going astern the pressure moves towards the stern
+    // Slender-body lift grows with depth squared, so the hull and keel together
+    // (0.85 m deep) grip far better than two separate shallow foils would.
+    // 2·0.85²/(5.15 + 1.75) ≈ 0.21.
+    aspectRatio: 0.21,
+    x: -0.5, // TUNING: owners report essentially neutral helm; the CG is probably aft of mid-length
+    asternX: -1.7, // going astern the pressure moves towards the stern, which then leads
     depth: 0.25,
     stallAngle: 30 * DEG,
     cd0: 0, // friction is already in the hull resistance

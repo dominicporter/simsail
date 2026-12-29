@@ -38,11 +38,11 @@ Add `?camera=x,y,z` to the URL to start the camera at a particular spot.
 
 ### Tacking and getting out of irons
 
-Like the real boat, the Snowgoose is slow through the wind: long shallow keels, the mast well aft and a lot of windage. To tack reliably:
+Like the real boat, the Snowgoose is a little slow through the wind: long shallow keels, the mast well aft and a lot of windage. To tack reliably:
 
-1. Sail a little free of close-hauled first so the boat has speed.
-2. Put the helm hard over and **hold B** to back the genoa. It stays on the old side and the wind on its back pushes the bow round.
-3. Let go of B once the wind is well round on the new side (the genoa then crosses over) and steer on to the new course.
+1. Tack from close-hauled with the boat moving well, not from a reach: the longer turn bleeds off speed.
+2. Put the helm hard over. In light air, also **hold B** to back the genoa: it stays on the old side and the wind on its back pushes the bow round.
+3. Let go of B once the wind is well round on the new side (the genoa then crosses over) and steer on to the new course. If the boat is slow coming out of the tack, ease the main until it picks up speed.
 
 If you do stall head to wind the boat starts going backwards (the speed readout says "going astern"). Hold B to back the genoa, ease the main right out (S), and remember the rudder works the other way round going astern: put the helm over so the bow is pushed away from the wind. When the wind is about 60° off the bow, let go of B, steer on to a reach and sheet the main in once the boat is moving.
 
