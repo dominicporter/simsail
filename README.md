@@ -261,9 +261,14 @@ credits). The app loads those two files and makes no other requests.
 - **Depth**: the EMODnet Bathymetry DTM (about 115 m per cell), fetched from
   its WCS. Its depths are below chart datum; with no tides in the sim the
   water stands at mean sea level, so they are 3.2 m deeper here (Leith's mean
-  level above chart datum). Within a cell of the shore the depth ramps up to
-  the coastline, and harbours and dredged channels narrower than a cell come
-  out at the depth around them. The boat goes aground
+  level above chart datum). EMODnet's source map shows which cells come from
+  a survey: elsewhere (along the Edinburgh shore from Cramond to Granton, and
+  around Aberlady and Largo bays) it falls back on GEBCO, which is far too
+  shallow inshore, so those cells are interpolated smoothly between the
+  surveyed sea around them and the beaches and tidal flats in OpenStreetMap,
+  which dry at low water. Within a cell of the shore the depth ramps up to
+  the coastline, the sea is at least 2 m deep, and harbours and dredged
+  channels narrower than a cell come out at the depth around them. The boat goes aground
   where the water under either hull is shallower than its 0.86 m draft, and can
   be sailed or blown back into deeper water.
 

@@ -14,7 +14,10 @@
  * - Depths: EMODnet Bathymetry DTM (CC BY 4.0), 1/960° (about 115 m), from its
  *   WCS as a GeoTIFF. Depths there are below chart datum (lowest astronomical
  *   tide); with no tides in the sim the water is at mean sea level, so they
- *   are lowered by CHART_DATUM_BELOW_MSL.
+ *   are lowered by CHART_DATUM_BELOW_MSL. Where no survey covers the sea
+ *   (EMODnet's source map says the DTM fell back on GEBCO), the GEBCO values
+ *   are far off inshore, so the depth is interpolated instead between the
+ *   surveyed sea, the shore and any tidal flats mapped in OpenStreetMap.
  *
  * The coastline decides exactly where land ends: it is drawn into a fine mask
  * and the sea is flood-filled from the origin, so islands and headlands come
@@ -64,6 +67,8 @@ const TILE_ZOOM = 12;
 const USER_AGENT = 'simsail-coast-builder/0.1';
 /** Mean sea level above chart datum at Leith, m. */
 const CHART_DATUM_BELOW_MSL = 3.2;
+/** Height of beaches and tidal flats below the coastline, which dry at low water, m above chart datum. */
+const TIDAL_FLAT_ABOVE_CHART_DATUM = 1.5;
 /** Heights are stored in decimetres. */
 const SCALE = 0.1;
 
@@ -184,8 +189,123 @@ class Bathymetry {
       download(`https://ows.emodnet-bathymetry.eu/wcs?${query}${subsets}`),
     );
     const bathymetry = Bathymetry.parse(tiff);
+    const sources = await cached(`emodnet-sources-${region.file}.json`, () =>
+      download(
+        'https://ows.emodnet-bathymetry.eu/wfs?service=WFS&version=2.0.0&request=GetFeature&typeNames=source_references' +
+          `&outputFormat=application/json&bbox=${region.south},${region.west},${region.north},${region.east},urn:ogc:def:crs:EPSG::4326`,
+      ),
+    );
+    bathymetry.markSurveyed(JSON.parse(sources.toString()) as SourceReferences);
     console.log(`bathymetry: ${bathymetry.width}×${bathymetry.height}`);
     return bathymetry;
+  }
+
+  /** Pixels whose depth comes from a survey rather than being filled in by EMODnet. */
+  private surveyed = new Uint8Array(0);
+
+  private centre(index: number): LatLon {
+    const col = index % this.width;
+    const row = Math.floor(index / this.width);
+    return { lat: this.lat0 - (row + 0.5) * this.step, lon: this.lon0 + (col + 0.5) * this.step };
+  }
+
+  /**
+   * EMODnet's source map, for the release the DTM comes from: survey data
+   * (CDI) is measured. The rest is GEBCO, or coastal heights that take in
+   * the tops of harbour walls.
+   */
+  private markSurveyed(sources: SourceReferences): void {
+    const latest = sources.features.reduce((r, f) => (f.properties.release > r ? f.properties.release : r), '');
+    const polygons = sources.features
+      .filter((f) => f.properties.release === latest)
+      .filter((f) => f.properties.type === 'CDI')
+      .flatMap((f) => (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates) as [number, number][][][])
+      .map((rings) => {
+        const xs = rings[0]!.map((p) => p[0]);
+        const ys = rings[0]!.map((p) => p[1]);
+        return { rings, west: Math.min(...xs), east: Math.max(...xs), south: Math.min(...ys), north: Math.max(...ys) };
+      });
+    this.surveyed = new Uint8Array(this.grid.length);
+    let count = 0;
+    for (let index = 0; index < this.grid.length; index++) {
+      const { lat, lon } = this.centre(index);
+      const inside = polygons.some(
+        (p) =>
+          lon >= p.west && lon <= p.east && lat >= p.south && lat <= p.north &&
+          p.rings.reduce((odd, ring) => odd !== insidePolygon(ring, lon, lat), false),
+      );
+      if (inside) {
+        this.surveyed[index] = 1;
+        count++;
+      }
+    }
+    console.log(`bathymetry: ${((100 * count) / this.grid.length).toFixed(0)}% surveyed (${latest} release)`);
+  }
+
+  /**
+   * Replaces unsurveyed sea with a smooth (harmonic) surface between the
+   * surveyed sea around it and the beaches and tidal flats at
+   * TIDAL_FLAT_ABOVE_CHART_DATUM. The coastline itself sets no depth, as it
+   * runs along harbour walls as well as beaches, so the surveyed depths
+   * carry in to the shore and the shore ramp in build() brings the sea bed
+   * up to it. The land is filled from the sea, ignoring EMODnet's land
+   * heights, as the sea next to it samples it too.
+   */
+  fillUnsurveyed(isSea: (p: LatLon) => boolean | undefined, flats: LatLon[][]): void {
+    const flatPolygons = flats.map((ring) => ({
+      ring: ring.map((p) => [p.lon, p.lat] as [number, number]),
+      west: Math.min(...ring.map((p) => p.lon)),
+      east: Math.max(...ring.map((p) => p.lon)),
+      south: Math.min(...ring.map((p) => p.lat)),
+      north: Math.max(...ring.map((p) => p.lat)),
+    }));
+    const unknown: number[] = [];
+    const water = new Uint8Array(this.grid.length);
+    for (let index = 0; index < this.grid.length; index++) {
+      const p = this.centre(index);
+      const sea = isSea(p);
+      water[index] = sea === false ? 0 : 1;
+      if (sea === undefined || (sea && this.surveyed[index])) continue;
+      const onFlat = flatPolygons.some(
+        (f) => p.lon >= f.west && p.lon <= f.east && p.lat >= f.south && p.lat <= f.north && insidePolygon(f.ring, p.lon, p.lat),
+      );
+      if (sea && onFlat) {
+        this.grid[index] = TIDAL_FLAT_ABOVE_CHART_DATUM;
+      } else {
+        unknown.push(index);
+      }
+    }
+    // Successive over-relaxation of Laplace's equation, free at the grid edge
+    // and the coast: the sea averages only the sea around it, so the land
+    // follows the sea and never pulls it up.
+    const w = this.width;
+    for (let iteration = 0; iteration < 5000; iteration++) {
+      let change = 0;
+      for (const index of unknown) {
+        const col = index % w;
+        const wet = water[index]!;
+        let sum = 0;
+        let n = 0;
+        const add = (k: number) => {
+          if (wet && !water[k]) return;
+          sum += this.grid[k]!;
+          n++;
+        };
+        if (col > 0) add(index - 1);
+        if (col < w - 1) add(index + 1);
+        if (index >= w) add(index - w);
+        if (index + w < this.grid.length) add(index + w);
+        if (!n) continue;
+        const delta = 1.9 * (sum / n - this.grid[index]!);
+        this.grid[index] = this.grid[index]! + delta;
+        change = Math.max(change, Math.abs(delta));
+      }
+      if (change < 0.005) {
+        console.log(`bathymetry: ${unknown.length} unsurveyed pixels filled in ${iteration + 1} iterations`);
+        return;
+      }
+    }
+    console.log(`bathymetry: ${unknown.length} unsurveyed pixels filled (not fully converged)`);
   }
 
   /** Just enough TIFF for this file: one image of float32 samples in tiles or strips, uncompressed, georeferenced by a ModelTransformation or tie point and pixel scale. */
@@ -259,6 +379,58 @@ class Bathymetry {
     const bottom = g(ix, iy + 1) * (1 - fx) + g(ix + 1, iy + 1) * fx;
     return top * (1 - fy) + bottom * fy;
   }
+}
+
+interface SourceReferences {
+  features: {
+    properties: { release: string; type: string; identifier: string };
+    geometry: { type: 'Polygon' | 'MultiPolygon'; coordinates: unknown };
+  }[];
+}
+
+/** Areas OpenStreetMap maps as drying at low water: beaches, tidal flats, sand, mud and shoals. */
+async function tidalFlats(region: Region): Promise<LatLon[][]> {
+  const { south, west, north, east } = region;
+  const box = `(${south},${west},${north},${east})`;
+  const tags = ['["natural"="beach"]', '["wetland"="tidalflat"]', '["natural"~"^(sand|mud|shoal)$"]'];
+  const query = `[out:json][timeout:120];(${tags.map((t) => `way${t}${box};relation${t}${box};`).join('')});out geom;`;
+  const data = await cached(`tidal-flats-${region.file}.json`, () =>
+    download('https://overpass-api.de/api/interpreter', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ data: query }).toString(),
+    }),
+  );
+  type FlatElement = { type: string; geometry?: LatLon[]; members?: { role: string; geometry?: LatLon[] }[] };
+  const same = (a: LatLon, b: LatLon) => a.lat === b.lat && a.lon === b.lon;
+  const rings: LatLon[][] = [];
+  for (const element of (JSON.parse(data.toString()) as { elements: FlatElement[] }).elements) {
+    if (element.type === 'way' && element.geometry) {
+      rings.push(element.geometry);
+      continue;
+    }
+    // A multipolygon's outer ring can be split across several ways: join them end to end.
+    const pieces = (element.members ?? []).filter((m) => m.role === 'outer' && m.geometry).map((m) => [...m.geometry!]);
+    while (pieces.length) {
+      const ring = pieces.shift()!;
+      for (let joined = true; joined && !same(ring[0]!, ring.at(-1)!); ) {
+        joined = false;
+        for (let k = 0; k < pieces.length; k++) {
+          const piece = pieces[k]!;
+          if (same(piece[0]!, ring.at(-1)!)) ring.push(...piece.slice(1));
+          else if (same(piece.at(-1)!, ring.at(-1)!)) ring.push(...piece.reverse().slice(1));
+          else continue;
+          pieces.splice(k, 1);
+          joined = true;
+          break;
+        }
+      }
+      rings.push(ring);
+    }
+  }
+  const closed = rings.filter((g) => g.length > 3 && same(g[0]!, g.at(-1)!));
+  console.log(`tidal flats: ${closed.length} areas`);
+  return closed;
 }
 
 const SEA = 2;
@@ -637,6 +809,13 @@ async function build(region: Region): Promise<void> {
   const maskRows = rows * MASK_SUBDIVISION;
   const mask = seaMask(region, ways, maskWest, maskSouth, maskCols, maskRows, fine);
   carveStructures(mask, harbour.structures, maskWest, maskSouth, maskCols, maskRows, fine);
+  bathymetry.fillUnsurveyed((p) => {
+    const { east, north } = toLocal(region.origin, p);
+    const a = Math.round((east - maskWest) / fine);
+    const b = Math.round((north - maskSouth) / fine);
+    if (a < 0 || b < 0 || a >= maskCols || b >= maskRows) return undefined;
+    return mask[b * maskCols + a] === SEA;
+  }, await tidalFlats(region));
 
   const heights = new Int16Array(cols * rows);
   let landCells = 0;
