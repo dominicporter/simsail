@@ -39,8 +39,8 @@ const rig: RigGeometry = {
   chainplateAcross: 1.72, // PLAN: outside the full-width cabin
   // OWNER: genoa sheets led back to the outer of two winches each side on the cabin roof.
   jibSheeting: {
-    fairlead: { x: -0.3, across: 1.55, height: 1.68 }, // ESTIMATE: near the roof edge
-    winch: { x: -1.15, across: 1.45, height: 1.65 },
+    fairlead: { x: -0.3, across: 1.55, height: 1.77 }, // ESTIMATE: near the roof edge
+    winch: { x: -1.15, across: 1.45, height: 1.71 }, // on top of the roof, whose bevelled edge stands 6 cm proud
   },
   // OWNER/PHOTO: twin backstays from the masthead to the outer corners of the transoms.
   backstay: { x: -LOA / 2 + 0.05, across: 1.65, height: 0.6 },
@@ -52,8 +52,8 @@ const rig: RigGeometry = {
     foot: 1.4, // ESTIMATE: the clew stays forward of the mast
     sheeting: {
       selfTacking: false,
-      fairlead: { x: 0.1, across: 1.3, height: 1.68 }, // ESTIMATE: on the cabin roof
-      winch: { x: -1.15, across: 1.1, height: 1.65 }, // OWNER: the inner of two winches each side on the cabin roof
+      fairlead: { x: 0.1, across: 1.3, height: 1.77 }, // ESTIMATE: on the cabin roof
+      winch: { x: -1.15, across: 1.1, height: 1.71 }, // OWNER: the inner of two winches each side on the cabin roof
     },
   },
 };
@@ -249,7 +249,7 @@ export const diamond24Appearance: BoatAppearance = {
     ],
   },
   companionway: { across: 0.45, halfWidth: 0.28, hatchLength: 0.75 }, // OWNER: to starboard of centre
-  sprayhood: { frontX: -0.35, backX: -1.4, across: 0.45, halfWidth: 0.42, height: 0.4 }, // PHOTO; over the companionway ESTIMATE
+  sprayhood: { frontX: -0.35, backX: -1.4, across: 0, halfWidth: 0.85, height: 0.4 }, // PHOTO; OWNER: across from the companionway to over the wheel
   cockpit: { backX: -3.6, soleHeight: 0.5 }, // PLAN; sole height ESTIMATE
   // OWNER: guardrails with netting from the bow, over the roof, ending where the cockpit starts.
   guardrails: { aftX: -1.5, overCoachroof: true, height: 0.3, netting: 0xe8e6de }, // OWNER: low rails

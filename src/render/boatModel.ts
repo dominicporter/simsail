@@ -325,7 +325,7 @@ export class BoatModel {
       const washboards = add(new THREE.Mesh(new THREE.BoxGeometry(2 * cw.halfWidth, doorHeight, 0.04), teak));
       washboards.position.set(cw.across, deckHeight + doorHeight / 2, -c.backX + 0.01);
       const hatch = add(new THREE.Mesh(new THREE.BoxGeometry(2 * cw.halfWidth + 0.1, 0.06, cw.hatchLength), gelcoat));
-      hatch.position.set(cw.across, c.roofHeight + 0.03, -(c.backX + cw.hatchLength / 2));
+      hatch.position.set(cw.across, c.roofHeight + ROOF_BEVEL + 0.03, -(c.backX + cw.hatchLength / 2));
     }
 
     // Sprayhood over the companionway: tall at its open aft edge, curving down forward,
@@ -655,6 +655,9 @@ export class BoatModel {
 
 /** Half the width of the clear panel in the hard top: from over the boom out above the helm, m. */
 const ROOF_WINDOW_HALF_WIDTH = 1.3;
+
+/** The coachroof's bevelled edge stands this far above its nominal roof height, m (see coachroofGeometry). */
+const ROOF_BEVEL = 0.06;
 
 /** Tiller height above the side deck, m. */
 const TILLER_HEIGHT = 0.12;

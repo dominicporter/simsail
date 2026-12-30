@@ -264,8 +264,7 @@ class StaysailModel {
 
 /**
  * A sheet each side from the clew through a fairlead and back to a winch, with
- * the fairleads and winches themselves. The lazy sheet runs across to the
- * windward fairlead.
+ * the fairleads and winches themselves.
  */
 class LedSheetModel {
   private readonly lines = [ropeLine(3), ropeLine(3)];
@@ -287,8 +286,13 @@ class LedSheetModel {
     group.add(...this.lines);
   }
 
+  /** Only the working sheet, on the side the clew is on, is drawn; the lazy one would cut across the boat. */
   update(clew: THREE.Vector3): void {
-    this.lines.forEach((line, i) => setLine(line, [clew, ...this.leads[i]!]));
+    const working = clew.x < 0 ? 0 : 1;
+    this.lines.forEach((line, i) => {
+      line.visible = i === working;
+      if (line.visible) setLine(line, [clew, ...this.leads[i]!]);
+    });
   }
 }
 
