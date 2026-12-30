@@ -45,6 +45,18 @@
         <button id="night" type="button" title="Day or night (L)">Night</button>
         <button id="view-toggle" type="button" data-key="KeyK" title="View from the helm, or orbit the boat (K)">Helm</button>
       </label>
+      <div class="inline waypoints">
+        <span>Waypoints</span>
+        <select id="waypoint-select" title="Go to a saved waypoint, or delete one">
+          <option value="">Go to…</option>
+        </select>
+        <button id="waypoint-add" type="button" title="Save the boat's position as a waypoint">Add</button>
+      </div>
+      <form class="inline waypoint-form" id="waypoint-form" hidden>
+        <input id="waypoint-name" type="text" maxlength="30" aria-label="Waypoint name" />
+        <button type="submit">Save</button>
+        <button type="button" id="waypoint-cancel">Cancel</button>
+      </form>
     </div>
 
     <div class="panel autopilot">

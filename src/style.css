@@ -218,7 +218,8 @@ dd {
 }
 
 .autopilot {
-  top: 200px;
+  /* Just below the settings panel, wherever that ends (set from main.ts). */
+  top: calc(var(--settings-bottom, 188px) + 12px);
   right: 16px;
   width: 270px;
 }
@@ -259,6 +260,7 @@ dd {
   bottom: 16px;
   right: 16px;
   width: 300px;
+  overflow-y: auto;
 }
 
 .help.collapsed {
@@ -695,4 +697,35 @@ dd {
 .settings .boat-choice select {
   flex: 1;
   min-width: 0;
+}
+
+.settings .waypoints,
+.settings .waypoint-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.settings .waypoints span {
+  color: var(--muted);
+}
+
+.settings .waypoints select,
+.settings .waypoint-form input {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings .waypoint-form input {
+  font: inherit;
+  padding: 3px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(0, 0, 0, 0.3);
+  color: inherit;
+}
+
+.settings .waypoint-form[hidden] {
+  display: none;
 }

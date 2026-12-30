@@ -25,6 +25,11 @@ Add `?start=east,north,heading` to the URL to start somewhere else, in metres
 east and north of the origin off Granton, e.g. `?start=5640,-600,270` next to a
 cardinal buoy off Leith, or `?start=-10600,400,300` between the Forth bridges.
 
+**Waypoints**: *Add* in the settings panel saves where the boat is, under a
+name you type or the next number (WP 1, WP 2…). They are kept in the browser,
+starred on the chart plotter, and the *Go to…* list jumps the boat to any of
+them (or deletes one).
+
 ## Controls
 
 | Key | Action |

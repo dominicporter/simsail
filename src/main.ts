@@ -20,6 +20,7 @@ import { SceneView } from './render/scene';
 import { Trail } from './render/trail';
 import { WakeField, catamaranSlick, catamaranWakeEmitters } from './render/wake';
 import { AnchorRode } from './render/anchorRode';
+import { Waypoints, type Waypoint } from './ui/waypoints';
 import { Buildings } from './render/buildings';
 import { ForthBridges } from './render/forthBridges';
 import { buildHarbourStructures } from './render/harbour';
@@ -60,6 +61,19 @@ function setHelpCollapsed(collapsed: boolean): void {
 }
 setHelpCollapsed(localStorage.getItem(HELP_COLLAPSED_KEY) === '1');
 helpToggle.addEventListener('click', () => setHelpCollapsed(!helpPanel.classList.contains('collapsed')));
+// Stack the right-hand column: settings, then the autopilot just below, then
+// the help in whatever room is left, scrolling if it has to.
+const settingsPanel = document.querySelector<HTMLElement>('.panel.settings')!;
+const autopilotPanel = document.querySelector<HTMLElement>('.panel.autopilot')!;
+function stackPanels(): void {
+  document.documentElement.style.setProperty('--settings-bottom', `${settingsPanel.getBoundingClientRect().bottom}px`);
+  const room = window.innerHeight - autopilotPanel.getBoundingClientRect().bottom - 16 - 12;
+  helpPanel.style.maxHeight = `${Math.max(120, room)}px`;
+}
+const panelWatcher = new ResizeObserver(stackPanels);
+panelWatcher.observe(settingsPanel);
+panelWatcher.observe(autopilotPanel);
+window.addEventListener('resize', stackPanels);
 document.title = `simsail: ${chosen.name}`;
 const spec = chosen.spec;
 const PHYSICS_DT = 1 / 120;
@@ -290,6 +304,74 @@ function toggleAnchor(): void {
   pilot.mode = 'off';
   hud.notify(`Anchored in ${depth.toFixed(1)} m with ${anchor.rode} m of rode`);
 }
+
+// Waypoints: saved in the browser, starred on the chart, and a quick way to jump about.
+const waypoints = new Waypoints();
+const waypointSelect = document.getElementById('waypoint-select') as HTMLSelectElement;
+const waypointForm = document.getElementById('waypoint-form') as HTMLFormElement;
+const waypointName = document.getElementById('waypoint-name') as HTMLInputElement;
+function showWaypoints(): void {
+  chart.waypoints = waypoints.all;
+  waypointSelect.length = 1;
+  if (waypoints.all.length === 0) return;
+  const go = document.createElement('optgroup');
+  go.label = 'Go to';
+  const remove = document.createElement('optgroup');
+  remove.label = 'Delete';
+  waypoints.all.forEach((w, k) => {
+    go.append(new Option(w.name, `go:${k}`));
+    remove.append(new Option(`✕ ${w.name}`, `delete:${k}`));
+  });
+  waypointSelect.append(go, remove);
+}
+function goTo(w: Waypoint): void {
+  anchor = null;
+  dragging = false;
+  aground = false;
+  state = { ...state, east: w.east, north: w.north, u: 0, v: 0, r: 0, heelRate: 0 };
+  trail.clear();
+  chart.clearTrack();
+  wake.clear();
+  slick.clear();
+  updateSea(true);
+  hud.notify(`At ${w.name}`);
+}
+function closeWaypointForm(): void {
+  waypointForm.hidden = true;
+  waypointName.blur();
+}
+document.getElementById('waypoint-add')!.addEventListener('click', () => {
+  waypointForm.hidden = false;
+  waypointName.value = waypoints.defaultName();
+  waypointName.focus();
+  waypointName.select();
+});
+waypointForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const saved = waypoints.add(waypointName.value, state.east, state.north);
+  closeWaypointForm();
+  showWaypoints();
+  hud.notify(`Saved waypoint ${saved.name}`);
+});
+document.getElementById('waypoint-cancel')!.addEventListener('click', closeWaypointForm);
+waypointName.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') closeWaypointForm();
+});
+waypointSelect.addEventListener('change', () => {
+  const [action, index] = waypointSelect.value.split(':');
+  const w = waypoints.all[Number(index)];
+  waypointSelect.value = '';
+  // Hand the keys back to the boat.
+  waypointSelect.blur();
+  if (!w) return;
+  if (action === 'go') goTo(w);
+  if (action === 'delete') {
+    waypoints.remove(Number(index));
+    showWaypoints();
+    hud.notify(`Deleted waypoint ${w.name}`);
+  }
+});
+showWaypoints();
 
 function reset(): void {
   anchor = null;

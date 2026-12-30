@@ -158,6 +158,9 @@ export class ChartPlotter {
     this.panel.hidden = !this.panel.hidden;
   }
 
+  /** Saved waypoints, drawn as named stars. */
+  waypoints: readonly { name: string; east: number; north: number }[] = [];
+
   /** Where the anchor lies, to mark on the chart, or null when it is up. */
   anchor: { east: number; north: number } | null = null;
 
@@ -186,6 +189,7 @@ export class ChartPlotter {
     this.drawRangeRing(view, range);
     this.drawTrack(view);
     this.drawMarks(view, state.time, range);
+    this.drawWaypoints(view);
     this.drawAnchor(view);
     this.drawBoat(view, state, sog, cog);
     this.drawCompassRose(view, state.heading, sog > 0.1 ? cog : undefined);
@@ -285,6 +289,32 @@ export class ChartPlotter {
         ctx.fillStyle = '#26323b';
         ctx.fillText(mark.name, x + 6, y + 9);
       }
+    }
+  }
+
+  private drawWaypoints(view: ChartView): void {
+    const ctx = this.ctx;
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    for (const w of this.waypoints) {
+      const [x, y] = view.toScreen(w.east, w.north);
+      if (x < -20 || y < -20 || x > SIZE + 20 || y > SIZE + 20) continue;
+      ctx.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const r = k % 2 === 0 ? 7 : 3;
+        const a = (k * Math.PI) / 5 - Math.PI / 2;
+        if (k === 0) ctx.moveTo(x + r * Math.cos(a), y + r * Math.sin(a));
+        else ctx.lineTo(x + r * Math.cos(a), y + r * Math.sin(a));
+      }
+      ctx.closePath();
+      ctx.fillStyle = '#d6309a';
+      ctx.fill();
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#111';
+      ctx.fillText(w.name, x + 9, y);
     }
   }
 
