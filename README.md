@@ -235,7 +235,9 @@ credits). The app loads those two files and makes no other requests.
 - **The shape of the land**: AWS Terrain Tiles (Terrarium, zoom 12, about 21 m
   per pixel here). Gentle shores are drawn as beaches, steep ones as rock.
 - **Harbour walls**: OpenStreetMap breakwaters, piers, quays and groynes,
-  outlined or along their centre lines with typical widths and heights. They
+  outlined or along their centre lines with typical widths and heights. A
+  breakwater mapped only as the path along its top (such as Granton's
+  Eastern Breakwater) is taken as a breakwater too. They
   are cut out of the land grid (the coastline usually runs round them) and
   drawn as stone walls, and the boat stops against them.
 - **Buildings**: OpenStreetMap footprints within 500 m of the shore (about

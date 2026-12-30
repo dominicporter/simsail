@@ -325,8 +325,51 @@ async function features(region: Region): Promise<Features> {
       if (mark) result.marks.push(mark);
     }
   }
+  result.structures.push(...(await breakwaterPaths(region, result.structures)));
   console.log(`features: ${result.structures.length} harbour structures, ${result.marks.length} sea marks`);
   return result;
+}
+
+/**
+ * Some breakwaters are mapped only as the path along their top, such as
+ * Granton's Eastern Breakwater (a footway in OSM). Take any path named as a
+ * breakwater as one, unless a breakwater of that name is already mapped or
+ * the path runs along one that is.
+ */
+async function breakwaterPaths(region: Region, existing: Structure[]): Promise<Structure[]> {
+  const { south, west, north, east } = region;
+  const query = `[out:json][timeout:120];way["highway"]["name"~"breakwater",i](${south},${west},${north},${east});out tags geom;`;
+  const data = await cached(`breakwater-paths-${region.file}.json`, () =>
+    download('https://overpass-api.de/api/interpreter', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ data: query }).toString(),
+    }),
+  );
+  const named = new Set(existing.map((s) => s.name?.toLowerCase()).filter(Boolean));
+  const size = STRUCTURE_SIZES.breakwater;
+  const out: Structure[] = [];
+  for (const element of (JSON.parse(data.toString()) as { elements: Element[] }).elements) {
+    const name = element.tags?.name;
+    if (!name || !element.geometry || element.geometry.length < 2 || named.has(name.toLowerCase())) continue;
+    const points = element.geometry.map((p) => {
+      const { east, north } = toLocal(region.origin, p);
+      return [round(east), round(north)] as [number, number];
+    });
+    // A path along (or beside) a breakwater that is already mapped adds nothing.
+    const near = 15;
+    const onExisting = points.filter(([e, n]) =>
+      existing.some((s) =>
+        s.area
+          ? insidePolygon(s.points, e, n) || distanceToLine([...s.points, s.points[0]!], e, n) <= near
+          : distanceToLine(s.points, e, n) <= s.width / 2 + near,
+      ),
+    );
+    if (onExisting.length >= points.length / 2) continue;
+    out.push({ kind: 'breakwater', name, area: false, points, height: size.height, width: size.width });
+  }
+  console.log(`breakwaters mapped only as paths: ${out.map((s) => s.name).join(', ') || 'none'}`);
+  return out;
 }
 
 /** How far inland buildings are kept, m: about as far as they show from the water. */
