@@ -261,6 +261,45 @@ dd {
   width: 300px;
 }
 
+.help.collapsed {
+  width: auto;
+}
+
+.help.collapsed dl,
+.no-staysail [data-staysail] {
+  display: none !important;
+}
+
+.help.collapsed h2 {
+  margin: 0;
+}
+
+.collapse-toggle {
+  all: unset;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+
+.collapse-toggle:focus-visible {
+  outline: 2px solid var(--muted);
+  outline-offset: 2px;
+}
+
+.collapse-toggle .chevron {
+  display: inline-block;
+  transition: transform 0.15s;
+}
+
+.help.collapsed .chevron {
+  transform: rotate(-90deg);
+}
+
 .banner {
   position: fixed;
   top: 40%;
@@ -527,6 +566,10 @@ dd {
   align-items: center;
   flex: 1;
   max-width: 260px;
+}
+
+.no-staysail .touch-sheets {
+  grid-template-rows: 1fr 1fr;
 }
 
 .touch-sheets span {

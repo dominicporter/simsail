@@ -2,12 +2,12 @@
 
 A 3D sailing simulator in the browser, with physics driven by a real boat's
 specification, sailing in the **Firth of Forth** from just off Granton,
-Edinburgh. There are two boats: **Tahnee**, a Prout Snowgoose 37 Elite cruising
-catamaran, and **Janus**, a 1975 Diamond 24 catamaran with a blue hull and red
-stripe.
+Edinburgh. There are three boats: **Tahnee**, a Prout Snowgoose 37 Elite cruising
+catamaran; **Janus**, a 1975 Diamond 24 catamaran with a blue hull and red
+stripe; and **Twin Wakes**, a Catalac 8M family cruising catamaran.
 
 Choose the boat with **Boat** at the top of the conditions panel, or
-`?boat=tahnee` / `?boat=janus` in the URL. Changing boat restarts the sim with the new boat
+`?boat=tahnee`, `?boat=janus` or `?boat=twin-wakes` in the URL. Changing boat restarts the sim with the new boat
 where the old one was, in the same wind, and the choice is remembered next time.
 
 ## Running it
@@ -133,6 +133,18 @@ plan-view drawing), **PHOTO** (the listing's photo), **ESTIMATE** or **TUNING**.
 No sail plan has turned up, so the rig dimensions are estimates.
 `src/boats/diamond24.test.ts` checks her speeds against the listing's 6 kn
 cruising and 10 kn top speed, and that she is slower than Tahnee.
+
+`src/boats/catalac8m.ts` (Twin Wakes) tags its values as **SPEC** (CatamaranSite's
+8M/9M performance page, Good Old Boat's rig dimensions and the Yachtsnet
+archive: 8.23 m LOA, 7.77 m LWL, about 4.1 m beam, hull centres 3.17 m apart,
+3,000 kg, I 33 ft, J 9.5 ft, P 30.67 ft, E 13 ft), **PHOTO** (the Yachtsnet
+archive photos and the builder's brochure), **ESTIMATE** or **TUNING**. Her own
+colours and fit-out aren't known yet, so she is drawn as a typical white Mk II
+boat with skegs. `src/boats/catalac8m.test.ts` checks she sits between Janus and
+Tahnee for speed.
+
+The keyboard Controls panel folds away with the chevron by its heading, and
+stays folded next time. Boats without a staysail don't show its controls.
 
 Reference photos and pages go in `reference/`, which is not committed because
 they are not ours to publish.

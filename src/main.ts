@@ -27,6 +27,23 @@ import './style.css';
 const BOAT_STORAGE_KEY = 'simsail.boat';
 const chosen = fleetBoat(new URLSearchParams(window.location.search).get('boat') ?? localStorage.getItem(BOAT_STORAGE_KEY));
 localStorage.setItem(BOAT_STORAGE_KEY, chosen.id);
+
+// Staysail controls and readouts only for boats that have one.
+document.body.classList.toggle('no-staysail', !chosen.spec.sails.staysail);
+
+// The keyboard help folds away to its heading; the choice is remembered.
+const HELP_COLLAPSED_KEY = 'simsail.helpCollapsed';
+const helpPanel = document.querySelector<HTMLElement>('.panel.help')!;
+const helpToggle = document.getElementById('help-toggle')!;
+const helpList = document.getElementById('help-list')!;
+function setHelpCollapsed(collapsed: boolean): void {
+  helpPanel.classList.toggle('collapsed', collapsed);
+  helpList.hidden = collapsed;
+  helpToggle.setAttribute('aria-expanded', String(!collapsed));
+  localStorage.setItem(HELP_COLLAPSED_KEY, collapsed ? '1' : '0');
+}
+setHelpCollapsed(localStorage.getItem(HELP_COLLAPSED_KEY) === '1');
+helpToggle.addEventListener('click', () => setHelpCollapsed(!helpPanel.classList.contains('collapsed')));
 document.title = `simsail: ${chosen.name}`;
 const spec = chosen.spec;
 const PHYSICS_DT = 1 / 120;
