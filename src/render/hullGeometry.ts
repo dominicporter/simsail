@@ -30,7 +30,7 @@ function hullSection(a: BoatAppearance['hull'], loa: number, s: number): Section
   const end = (fromMiddle + 1) / 2;
   const rise = end < 0.6 ? 0 : ((end - 0.6) / 0.4) ** 1.6;
   const xTop = -loa / 2 + loa * s;
-  const sheer = a.sheerHeight.stern + (a.sheerHeight.bow - a.sheerHeight.stern) * s ** (a.sheerCurve ?? 2);
+  const sheer = a.sheerHeight.stern + (a.sheerHeight.bow - a.sheerHeight.stern) * sheerFraction(a, s);
   const transom = a.transom;
   if (transom && s < 0.5) {
     // Aft half with a transom: the hull stays wide and the bottom rises to the transom's lower edge.
@@ -176,6 +176,11 @@ export function sheerStripeGeometry(a: BoatAppearance['hull'], loa: number, stri
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   return geometry;
+}
+
+/** How far the sheer has risen from the stern's height towards the bow's, at fraction s from stern (0) to bow (1). */
+export function sheerFraction(a: BoatAppearance['hull'], s: number): number {
+  return a.sheerRise !== undefined ? 1 - (1 - s) ** a.sheerRise : s ** (a.sheerCurve ?? 2);
 }
 
 /** Where the outer edge of the sheer is at fraction s from transom to bow, for rails and fittings. */

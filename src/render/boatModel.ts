@@ -5,6 +5,7 @@ import type { BoatState, Telemetry } from '../physics/boat';
 import type { BoatSpec } from '../physics/boatSpec';
 import {
   coachroofGeometry,
+  sheerFraction,
   hullColourTexture,
   hullDeckGeometry,
   hullGeometry,
@@ -412,8 +413,8 @@ export class BoatModel {
     }
 
     // Guardrails, stanchions and bow pulpits, stepping up over the coachroof if it reaches the sides.
-    const railHeight = 0.6;
     const rails = look.guardrails;
+    const railHeight = rails?.height ?? 0.6;
     const sAft = rails ? (rails.aftX + spec.loa / 2) / spec.loa : 0.04;
     const roofAt = (x: number) => {
       if (!rails?.overCoachroof || x < c.backX || x > c.frontX) return -Infinity;
@@ -688,7 +689,7 @@ function nameTexture(name: HullName, length: number): THREE.CanvasTexture {
 /** Height of the sheer (side deck) at a fore-and-aft position x, as in hullGeometry. */
 function sheerAt(hull: BoatAppearance['hull'], loa: number, x: number): number {
   const s = THREE.MathUtils.clamp((x + loa / 2) / loa, 0, 1);
-  return hull.sheerHeight.stern + (hull.sheerHeight.bow - hull.sheerHeight.stern) * s ** (hull.sheerCurve ?? 2);
+  return hull.sheerHeight.stern + (hull.sheerHeight.bow - hull.sheerHeight.stern) * sheerFraction(hull, s);
 }
 
 function quad(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3): THREE.BufferGeometry {

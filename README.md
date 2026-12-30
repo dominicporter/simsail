@@ -90,7 +90,7 @@ can be tested and run headless.
   blankets part of the genoa. Both boats are cutters with a hank-on staysail
   on an inner forestay: it sits in the genoa's wind shadow, so it adds most
   with the genoa rolled away. Tahnee's self-tacks on a block just forward of
-  the mast; Janus's has a sheet each side led back to the cockpit.
+  the mast; Janus's has a sheet each side led back to a winch on the cabin roof.
 - **Keels, rudders and hulls** (`foil.ts`): finite-wing lift with stall,
   flat-plate behaviour beyond it. Leeway emerges from the balance between
   sail side force and appendage lift.

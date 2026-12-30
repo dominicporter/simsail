@@ -65,6 +65,14 @@ export interface RigGeometry {
   backstay?: { x: number; across: number; height: number };
   /** Inner forestay with a hank-on staysail. Heights are above the waterline. */
   staysail?: StaysailGeometry;
+  /** Genoa sheets, if drawn: a sheet each side through a fairlead and back to a winch. */
+  jibSheeting?: LedSheets;
+}
+
+/** A sheet each side through a fairlead and back to a winch: x forward of the CG, across from the centreline, height above the waterline. */
+export interface LedSheets {
+  fairlead: { x: number; across: number; height: number };
+  winch: { x: number; across: number; height: number };
 }
 
 export interface StaysailGeometry {
@@ -82,11 +90,7 @@ export interface StaysailGeometry {
    */
   sheeting:
     | { selfTacking: true; block: { x: number; height: number; trackHalfWidth: number } }
-    | {
-        selfTacking: false;
-        fairlead: { x: number; across: number; height: number };
-        winch: { x: number; across: number; height: number };
-      };
+    | ({ selfTacking: false } & LedSheets);
 }
 
 /** A staysail's area and centre of effort, from its triangle (tack, head at the mast, clew) and a roach allowance. */

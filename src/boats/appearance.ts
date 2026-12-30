@@ -9,6 +9,8 @@ export interface BoatAppearance {
     sheerHeight: { stern: number; bow: number };
     /** How the sheer rises from stern to bow: 1 is a straight line, 2 (the default) stays low aft and sweeps up forward. */
     sheerCurve?: number;
+    /** Instead, a sheer that rises steeply from the transom and flattens towards the bow, as 1 − (1 − s)^sheerRise. */
+    sheerRise?: number;
     /** Half the width of each hull at deck level. */
     deckHalfWidth: number;
     /** Depth of the canoe body below the waterline at its deepest. */
@@ -75,9 +77,9 @@ export interface BoatAppearance {
   /**
    * Guardrails from the bow pulpit back to `aftX` (by default most of the way
    * aft along the sheer), stepping up over the coachroof roof if
-   * `overCoachroof`, with optional netting below.
+   * `overCoachroof`, with optional netting below. Height defaults to 0.6 m.
    */
-  guardrails?: { aftX: number; overCoachroof: boolean; netting?: number };
+  guardrails?: { aftX: number; overCoachroof: boolean; height?: number; netting?: number };
   /** A wooden rail round the cockpit at this height, from `fromX` back to `backX`, `across` out from the centreline. */
   cockpitRail?: { height: number; fromX: number; backX: number; across: number };
   /** The companionway: washboards in the back of the coachroof and a sliding hatch in the roof, centred `across` to starboard. */
