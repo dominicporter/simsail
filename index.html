@@ -21,7 +21,10 @@
 
     <div class="menu" id="menu">
     <div class="panel settings">
-      <h2>Conditions</h2>
+      <label class="inline boat-choice">
+        <span>Boat</span>
+        <select id="boat" title="Choose a boat (restarts where you are)"></select>
+      </label>
       <label>
         <span>Wind speed <output id="wind-speed-value"></output></span>
         <input id="wind-speed" type="range" min="0" max="40" step="1" value="12" />

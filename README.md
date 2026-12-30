@@ -1,8 +1,13 @@
 # simsail
 
 A 3D sailing simulator in the browser, with physics driven by a real boat's
-specification. The first boat is a **Prout Snowgoose 37 Elite** cruising
-catamaran, sailing in the **Firth of Forth** from just off Granton, Edinburgh.
+specification, sailing in the **Firth of Forth** from just off Granton,
+Edinburgh. The first boat is **Tahnee**, a Prout Snowgoose 37 Elite cruising
+catamaran.
+
+Choose the boat with **Boat** at the top of the conditions panel, or
+`?boat=tahnee` in the URL. Changing boat restarts the sim with the new boat
+where the old one was, in the same wind, and the choice is remembered next time.
 
 ## Running it
 

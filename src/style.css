@@ -630,3 +630,8 @@ dd {
     display: none;
   }
 }
+
+.settings .boat-choice select {
+  flex: 1;
+  min-width: 0;
+}

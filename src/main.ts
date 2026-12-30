@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { snowgoose37Elite, snowgoose37EliteAppearance } from './boats/snowgoose37Elite';
+import { FLEET, fleetBoat } from './boats/fleet';
 import { adjustTarget, createAutopilot, engage, steer, type AutopilotMode } from './physics/autopilot';
 import { initialState, stepBoat, type BoatState, type Controls, type Telemetry } from './physics/boat';
 import { DEG, KNOT, clamp } from './physics/units';
@@ -23,7 +23,12 @@ import { Hud } from './ui/hud';
 import { Keyboard } from './ui/input';
 import './style.css';
 
-const spec = snowgoose37Elite;
+// The boat comes from ?boat=id, else the last one chosen.
+const BOAT_STORAGE_KEY = 'simsail.boat';
+const chosen = fleetBoat(new URLSearchParams(window.location.search).get('boat') ?? localStorage.getItem(BOAT_STORAGE_KEY));
+localStorage.setItem(BOAT_STORAGE_KEY, chosen.id);
+document.title = `simsail: ${chosen.name}`;
+const spec = chosen.spec;
 const PHYSICS_DT = 1 / 120;
 const HELM_RATE = 25 * DEG; // per second
 const SHEET_RATE = 0.25; // fraction of full travel per second
@@ -54,7 +59,7 @@ const pilot = createAutopilot();
 let pilotMode: Exclude<AutopilotMode, 'off'> = 'compass';
 
 const view = new SceneView(document.getElementById('scene')!);
-const boat = new BoatModel(spec, snowgoose37EliteAppearance);
+const boat = new BoatModel(spec, chosen.look);
 view.scene.add(boat.root);
 const trail = new Trail();
 trail.line.visible = false;
@@ -168,6 +173,22 @@ if (requestedWind && requestedWind.every(Number.isFinite)) {
 }
 syncWind();
 updateSea(true);
+
+// Changing boat restarts the page with the new one, where this one is, in the same wind.
+const boatSelect = document.getElementById('boat') as HTMLSelectElement;
+for (const entry of FLEET) {
+  const option = new Option(entry.name, entry.id, false, entry.id === chosen.id);
+  option.title = entry.design;
+  boatSelect.add(option);
+}
+boatSelect.title = `${chosen.name}: ${chosen.design}. Choosing another boat restarts where you are.`;
+boatSelect.addEventListener('change', () => {
+  const params = new URLSearchParams(window.location.search);
+  params.set('boat', boatSelect.value);
+  params.set('start', [Math.round(state.east), Math.round(state.north), Math.round(state.heading / DEG)].join(','));
+  params.set('wind', [windSpeedInput.value, windDirInput.value].join(','));
+  window.location.search = params.toString();
+});
 
 // Autopilot.
 const pilotInputs = () => ({ heading: state.heading, yawRate: state.r, awa: telemetry.awa });
