@@ -1,3 +1,14 @@
+import {
+  bowPosition,
+  dragAnchor,
+  holdingPower,
+  MAX_ANCHOR_DEPTH,
+  MAX_ANCHORING_SPEED,
+  MAX_RODE,
+  MIN_RODE,
+  scopeFor,
+  type Anchor,
+} from './physics/anchor';
 import * as THREE from 'three';
 import { FLEET, fleetBoat } from './boats/fleet';
 import { adjustTarget, createAutopilot, engage, steer, type AutopilotMode } from './physics/autopilot';
@@ -8,6 +19,7 @@ import { BoatModel } from './render/boatModel';
 import { SceneView } from './render/scene';
 import { Trail } from './render/trail';
 import { WakeField, catamaranSlick, catamaranWakeEmitters } from './render/wake';
+import { AnchorRode } from './render/anchorRode';
 import { Buildings } from './render/buildings';
 import { ForthBridges } from './render/forthBridges';
 import { buildHarbourStructures } from './render/harbour';
@@ -254,7 +266,34 @@ document.querySelectorAll<HTMLButtonElement>('[data-pilot-adjust]').forEach((but
   button.addEventListener('click', () => adjustTarget(pilot, Number(button.dataset.pilotAdjust) * DEG)),
 );
 
+// The anchor, once it is down: where it lies and how much rode is out.
+let anchor: Anchor | null = null;
+let dragging = false;
+const rode = new AnchorRode(spec);
+view.scene.add(rode.line);
+const RODE_RATE = 2; // m per second while the windlass key is held
+
+function toggleAnchor(): void {
+  if (anchor) {
+    anchor = null;
+    dragging = false;
+    hud.notify('Anchor up');
+    return;
+  }
+  const bow = bowPosition(spec, state);
+  const depth = -seabed.heightAt(bow.east, bow.north);
+  const speed = Math.hypot(state.u, state.v);
+  if (!Number.isFinite(depth) || depth < spec.draft) return hud.notify('Too shallow to anchor here');
+  if (depth > MAX_ANCHOR_DEPTH) return hud.notify(`Too deep to anchor: ${depth.toFixed(0)} m (the chain reaches ${MAX_ANCHOR_DEPTH} m)`);
+  if (speed > MAX_ANCHORING_SPEED) return hud.notify('Slow down to under 3 knots to let the anchor go');
+  anchor = { east: bow.east, north: bow.north, depth, rode: scopeFor(depth) };
+  pilot.mode = 'off';
+  hud.notify(`Anchored in ${depth.toFixed(1)} m with ${anchor.rode} m of rode`);
+}
+
 function reset(): void {
+  anchor = null;
+  dragging = false;
   state = startState();
   controls = startControls();
   pilot.mode = 'off';
@@ -284,6 +323,9 @@ function handleInput(dt: number): void {
   if (keys.isHeld('KeyF')) controls.jibHoist = clamp(Math.min(controls.jibHoist, state.jibHoist + 0.05) - FURL_RATE * dt, 0, 1);
   if (keys.isHeld('KeyG')) controls.jibHoist = clamp(Math.max(controls.jibHoist, state.jibHoist - 0.05) + FURL_RATE * dt, 0, 1);
   if (keys.wasPressed('KeyH')) togglePilot();
+  if (keys.wasPressed('Space')) toggleAnchor();
+  if (anchor && keys.isHeld('BracketLeft')) anchor.rode = Math.max(MIN_RODE, anchor.depth + 1, anchor.rode - RODE_RATE * dt);
+  if (anchor && keys.isHeld('BracketRight')) anchor.rode = Math.min(MAX_RODE, anchor.rode + RODE_RATE * dt);
   if (keys.wasPressed('KeyV')) switchPilotMode();
   if (keys.wasPressed('KeyC')) {
     pilot.mode = 'off';
@@ -333,9 +375,10 @@ function frame(timestamp: number): void {
     while (accumulator >= PHYSICS_DT) {
       if (pilot.mode !== 'off') controls.rudder = steer(pilot, pilotInputs(), spec.rudder.maxAngle, PHYSICS_DT);
       const previous = state;
-      const result = stepBoat(spec, state, controls, wind, PHYSICS_DT);
+      const result = stepBoat(spec, state, controls, wind, PHYSICS_DT, anchor ?? undefined);
       state = result.state;
       telemetry = result.telemetry;
+      if (anchor && telemetry.anchor) ({ anchor, dragging } = dragAnchor(spec, state, anchor, telemetry.anchor.tension, PHYSICS_DT));
       if (terrain || obstacles) ({ state, aground } = applyGrounding(seabed, spec, previous, state));
       if (state.capsized) pilot.mode = 'off';
       accumulator -= PHYSICS_DT;
@@ -349,6 +392,8 @@ function frame(timestamp: number): void {
   seaMarks?.update(state.time, view.camera.position, sea);
   buildings?.update(view.camera.position);
   navigationLights.update(view.camera.position);
+  rode.update(state, anchor);
+  chart.anchor = anchor;
   chart.update(state, frameDt);
   trail.add(state.east, -state.north);
   if (!state.capsized) {
@@ -364,7 +409,8 @@ function frame(timestamp: number): void {
   hudTimer -= frameDt;
   if (hudTimer <= 0) {
     const position = terrain ? formatLatLon(toLatLon(terrain.meta.origin, state)) : '';
-    hud.update(state, controls, telemetry, paused, pilot, pilotMode, { position, aground, sea: describeSea() });
+    const anchorInfo = anchor ? { rode: anchor.rode, holding: holdingPower(spec), dragging } : null;
+    hud.update(state, controls, telemetry, paused, pilot, pilotMode, { position, aground, sea: describeSea() }, anchorInfo);
     hudTimer = 0.1;
   }
   keys.endFrame();

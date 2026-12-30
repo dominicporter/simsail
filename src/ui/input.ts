@@ -15,7 +15,11 @@ export class Keyboard {
       this.held.add(e.code);
       if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
     });
-    target.addEventListener('keyup', (e) => this.held.delete(e.code));
+    target.addEventListener('keyup', (e) => {
+      this.held.delete(e.code);
+      // Space is a control here, so it mustn't also press whichever button has focus.
+      if (e.code === 'Space' && !(e.target instanceof HTMLInputElement)) e.preventDefault();
+    });
     target.addEventListener('blur', () => this.held.clear());
   }
 

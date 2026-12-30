@@ -412,6 +412,7 @@ dd {
   font-variant-numeric: tabular-nums;
 }
 
+.sails .warn,
 .chart-data .shallow {
   color: #ff6b5a;
   font-weight: 600;

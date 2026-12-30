@@ -158,6 +158,9 @@ export class ChartPlotter {
     this.panel.hidden = !this.panel.hidden;
   }
 
+  /** Where the anchor lies, to mark on the chart, or null when it is up. */
+  anchor: { east: number; north: number } | null = null;
+
   clearTrack(): void {
     this.track = [];
   }
@@ -183,6 +186,7 @@ export class ChartPlotter {
     this.drawRangeRing(view, range);
     this.drawTrack(view);
     this.drawMarks(view, state.time, range);
+    this.drawAnchor(view);
     this.drawBoat(view, state, sog, cog);
     this.drawCompassRose(view, state.heading, sog > 0.1 ? cog : undefined);
 
@@ -282,6 +286,17 @@ export class ChartPlotter {
         ctx.fillText(mark.name, x + 6, y + 9);
       }
     }
+  }
+
+  private drawAnchor(view: ChartView): void {
+    if (!this.anchor) return;
+    const [x, y] = view.toScreen(this.anchor.east, this.anchor.north);
+    const ctx = this.ctx;
+    ctx.fillStyle = '#111';
+    ctx.font = 'bold 15px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('⚓', x, y);
   }
 
   private drawBoat(view: ChartView, state: BoatState, sog: number, cog: number): void {

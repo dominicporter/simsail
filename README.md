@@ -42,6 +42,8 @@ cardinal buoy off Leith, or `?start=-10600,400,300` between the Forth bridges.
 | F / G | Hold to roll the genoa in / out partway |
 | Y | Hoist or lower the staysail, or roll it out or in if it furls (it starts down) |
 | B | Hold to back the genoa: it stays on its side as the bow comes through the wind. Janus's staysail is held back with it; Tahnee's self-tacks |
+| Space | Let go or weigh the anchor (in up to 25 m of water, under 3 knots) |
+| [ / ] | Hold to shorten / let out the anchor rode |
 | T | Show or hide the track line |
 | N | Show or hide the chart plotter |
 | − / + | Chart range out / in (⅛ to 8 nautical miles) |
@@ -94,6 +96,12 @@ can be tested and run headless.
   back to a winch on the cabin roof. Twin Wakes's is a roller-furling staysail
   tacked on the foredeck just forward of the cabin windows, sheeted to the
   cabin-roof winches.
+- **Anchoring** (`anchor.ts`): the anchor goes down at the bow with five
+  times the depth of rode. The chain lies on the bottom and barely pulls
+  until the boat drifts back, then pulls harder and harder as it lifts and
+  comes taut. Pulling at the bow while the wind and water act nearer the
+  middle swings her head to wind, and round with any wind shift. Pulled
+  harder than it holds, the anchor drags.
 - **Keels, rudders and hulls** (`foil.ts`): finite-wing lift with stall,
   flat-plate behaviour beyond it. Leeway emerges from the balance between
   sail side force and appendage lift.

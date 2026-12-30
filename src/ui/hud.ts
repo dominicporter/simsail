@@ -26,6 +26,15 @@ export class Hud {
   /** Whether the boat's staysail is on a furler (rolled in and out rather than hoisted). */
   staysailFurls = false;
 
+  private notice = '';
+  private noticeUntil = 0;
+
+  /** Show a short message in the banner for a few seconds. */
+  notify(message: string, seconds = 3): void {
+    this.notice = message;
+    this.noticeUntil = performance.now() + seconds * 1000;
+  }
+
   constructor(root: HTMLElement) {
     root.innerHTML = `
       <div class="panel instruments">
@@ -61,6 +70,7 @@ export class Hud {
         <div class="row"><span>Genoa sheet</span><div class="bar"><i data-b="jibSheet"></i></div><em data-f="jibSheet"></em></div>
         <div class="row" data-staysail><span>Staysail</span><div class="bar"><i data-b="staysailHoist"></i></div><em data-f="staysailState"></em></div>
         <div class="row" data-staysail><span>Staysail sheet</span><div class="bar"><i data-b="staysailSheet"></i></div><em data-f="staysailSheet"></em></div>
+        <div class="row"><span>Anchor</span><div class="bar"><i data-b="anchor"></i></div><em data-f="anchorState"></em></div>
       </div>
       <div class="banner" data-f="banner" hidden></div>
     `;
@@ -80,6 +90,7 @@ export class Hud {
     pilot: Autopilot,
     pilotMode: Exclude<AutopilotMode, 'off'>,
     place: { position: string; aground: boolean; sea: string },
+    anchor: { rode: number; holding: number; dragging: boolean } | null = null,
   ): void {
     this.updatePilot(pilot, pilotMode);
     const f = this.fields;
@@ -142,13 +153,21 @@ export class Hud {
     this.dialApparent.setAttribute('transform', `rotate(${deg(t.awa)})`);
     this.dialRudder.setAttribute('transform', `rotate(${-deg(t.rudder)} 0 30)`);
 
+    const tension = t.anchor?.tension ?? 0;
+    f.anchorState!.textContent = !anchor ? 'up' : anchor.dragging ? 'dragging!' : `${anchor.rode.toFixed(0)} m out`;
+    f.anchorState!.classList.toggle('warn', anchor?.dragging === true);
+    this.bars.anchor!.style.width = anchor ? `${Math.min(100, (tension / anchor.holding) * 100)}%` : '0%';
+
+    const notice = performance.now() < this.noticeUntil ? this.notice : '';
     const message = t.capsized
       ? 'Capsized. Press R to reset.'
       : place.aground
         ? 'Aground or against a harbour wall. Sail or back off, or press R to reset.'
-        : paused
-          ? 'Paused'
-          : '';
+        : notice
+          ? notice
+          : paused
+            ? 'Paused'
+            : '';
     this.banner.hidden = message === '';
     this.banner.textContent = message;
   }

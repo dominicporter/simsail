@@ -1,3 +1,4 @@
+import { anchorPull, type Anchor } from './anchor';
 import type { AppendageSpec, BoatSpec } from './boatSpec';
 import { foilCoefficients } from './foil';
 import { hullResistance } from './hull';
@@ -93,6 +94,8 @@ export interface Telemetry {
     rightingMoment: number;
   };
   capsized: boolean;
+  /** Pull of the anchor rode, N, and the bow's distance from the anchor, m, while anchored. */
+  anchor?: { tension: number; distance: number };
 }
 
 /** Time to hoist a sail fully, and to lower it. */
@@ -231,7 +234,7 @@ export interface Evaluation {
 }
 
 /** Work out every force on the boat and the resulting accelerations. */
-export function evaluate(spec: BoatSpec, state: BoatState, controls: Controls, wind: WindField): Evaluation {
+export function evaluate(spec: BoatSpec, state: BoatState, controls: Controls, wind: WindField, anchor?: Anchor): Evaluation {
   const { u, v, r, heel, heading } = state;
   const sample = wind.sample(state.east, state.north, state.time);
   const air = apparentWind(sample, heading, u, v);
@@ -335,6 +338,14 @@ export function evaluate(spec: BoatSpec, state: BoatState, controls: Controls, w
   const { lwl, canoeDraft, crossFlowDrag } = spec.hull;
   N -= 0.5 * RHO_SEAWATER * crossFlowDrag * canoeDraft * (lwl ** 4 / 32) * r * Math.abs(r) * hulls;
 
+  // The anchor rode, pulling at the bow.
+  const pull = anchor ? anchorPull(spec, state, anchor) : undefined;
+  if (pull) {
+    X += pull.fx;
+    Y += pull.fy;
+    N += pull.n;
+  }
+
   // Roll: heeling moment against the righting moment, with damping.
   const heelingMoment = K;
   const righting = rightingMoment(spec, heel);
@@ -386,6 +397,7 @@ export function evaluate(spec: BoatSpec, state: BoatState, controls: Controls, w
         rightingMoment: righting,
       },
       capsized: state.capsized,
+      ...(pull ? { anchor: { tension: pull.tension, distance: pull.distance } } : {}),
     },
   };
 }
@@ -405,6 +417,7 @@ export function stepBoat(
   controls: Controls,
   wind: WindField,
   dt: number,
+  anchor?: Anchor,
 ): { state: BoatState; telemetry: Telemetry } {
   const next: BoatState = { ...state, time: state.time + dt };
 
@@ -429,10 +442,10 @@ export function stepBoat(
   );
 
   if (state.capsized) {
-    return { state: next, telemetry: evaluate(spec, next, controls, wind).telemetry };
+    return { state: next, telemetry: evaluate(spec, next, controls, wind, anchor).telemetry };
   }
 
-  const { du, dv, dr, dHeelRate, telemetry } = evaluate(spec, next, controls, wind);
+  const { du, dv, dr, dHeelRate, telemetry } = evaluate(spec, next, controls, wind, anchor);
   // Unless it is held backed, the genoa blows across to whichever side is leeward.
   if (!controls.jibBacked && telemetry.jib.sheetAngle !== 0) next.jibSide = Math.sign(telemetry.jib.sheetAngle);
   const staysailHeld = controls.jibBacked && spec.rig.staysail?.sheeting.selfTacking === false;
