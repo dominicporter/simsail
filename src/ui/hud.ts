@@ -56,6 +56,8 @@ export class Hud {
         <div class="row"><span>Mainsheet</span><div class="bar"><i data-b="mainSheet"></i></div><em data-f="mainSheet"></em></div>
         <div class="row"><span>Genoa</span><div class="bar"><i data-b="jibHoist"></i></div><em data-f="jibState"></em></div>
         <div class="row"><span>Genoa sheet</span><div class="bar"><i data-b="jibSheet"></i></div><em data-f="jibSheet"></em></div>
+        <div class="row"><span>Staysail</span><div class="bar"><i data-b="staysailHoist"></i></div><em data-f="staysailState"></em></div>
+        <div class="row"><span>Staysail sheet</span><div class="bar"><i data-b="staysailSheet"></i></div><em data-f="staysailSheet"></em></div>
       </div>
       <div class="banner" data-f="banner" hidden></div>
     `;
@@ -110,6 +112,18 @@ export class Hud {
       if (t.jibBlanketed > 0.2) return 'blanketed';
       return state.jibHoist > 0.99 ? 'full' : `${Math.round(state.jibHoist * 100)}% out`;
     };
+    const staysailTarget = controls.staysailHoist ?? 0;
+    const staysailState = () => {
+      if (state.staysailHoist < 0.01 && staysailTarget === 0) return 'down';
+      if (state.staysailHoist < staysailTarget) return 'hoisting';
+      if (state.staysailHoist > staysailTarget) return 'lowering';
+      if (t.staysail.luffing) return 'luffing';
+      return 'up';
+    };
+    f.staysailState!.textContent = staysailState();
+    f.staysailSheet!.textContent = state.staysailHoist > 0.01 ? `${Math.abs(deg(t.staysail.sheetAngle)).toFixed(0)}° out` : '–';
+    this.bars.staysailHoist!.style.width = `${state.staysailHoist * 100}%`;
+    this.bars.staysailSheet!.style.width = `${(controls.staysailSheet ?? 0.5) * 100}%`;
     f.mainState!.textContent = mainState();
     f.jibState!.textContent = jibState();
     f.mainSheet!.textContent = `${Math.abs(deg(t.main.sheetAngle)).toFixed(0)}° out`;

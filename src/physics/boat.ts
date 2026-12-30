@@ -18,9 +18,13 @@ export interface Controls {
   jibHoist: number;
   /** Number of reefs wanted in the main (0 = full sail). */
   mainReef: number;
+  /** Staysail hoist target (0 = down, the default) and sheet, for boats with one. */
+  staysailHoist?: number;
+  staysailSheet?: number;
   /**
    * Hold the genoa out on the side it is on, even once the wind comes round to
    * that side (backing it), to push the bow round in a tack or out of irons.
+   * A staysail with a sheet each side is held back with it; a self-tacker cannot be.
    */
   jibBacked?: boolean;
 }
@@ -51,6 +55,9 @@ export interface BoatState {
   mainReef: number;
   /** Side the genoa is on: +1 starboard, -1 port. */
   jibSide: number;
+  /** How far the staysail is hoisted, 0–1, and the side it is on. */
+  staysailHoist: number;
+  staysailSide: number;
   capsized: boolean;
 }
 
@@ -71,6 +78,7 @@ export interface Telemetry {
   rudder: number;
   main: SailForce;
   jib: SailForce;
+  staysail: SailForce;
   /** Fraction of the genoa's wind taken away by the main when running, 0–1. */
   jibBlanketed: number;
   /** Number of hulls in the water (between 1 and 2 while a catamaran flies a hull). */
@@ -94,6 +102,8 @@ const LOWER_SECONDS = 5;
 const REEF_SECONDS = 15;
 /** Time to roll the genoa fully away or out. */
 const FURL_SECONDS = 10;
+/** Fraction of the staysail's drive lost in the genoa's wind shadow with the genoa fully out. */
+const STAYSAIL_SHADOW = 0.6;
 
 export function initialState(overrides: Partial<BoatState> = {}): BoatState {
   return {
@@ -110,6 +120,8 @@ export function initialState(overrides: Partial<BoatState> = {}): BoatState {
     jibHoist: 1,
     mainReef: 0,
     jibSide: -1,
+    staysailHoist: 0,
+    staysailSide: -1,
     capsized: false,
     ...overrides,
   };
@@ -256,10 +268,29 @@ export function evaluate(spec: BoatSpec, state: BoatState, controls: Controls, w
         jibShape,
         controls.jibBacked ? state.jibSide : undefined,
       );
-  for (const [force, sail, height] of [
+  // A hank-on staysail slides down its stay. With the genoa out it sits in the genoa's
+  // wind shadow and adds much less than its own area would suggest.
+  const staysailSpec = spec.sails.staysail;
+  const staysailBackable = spec.rig.staysail?.sheeting.selfTacking === false;
+  const staysail =
+    state.capsized || !staysailSpec
+      ? NO_SAIL_FORCE
+      : sailForce(
+          staysailSpec,
+          state.staysailHoist * (1 - STAYSAIL_SHADOW * state.jibHoist) * (1 - jibBlanketed),
+          controls.staysailSheet ?? 0.5,
+          air.awa,
+          air.aws,
+          heel,
+          1,
+          controls.jibBacked && staysailBackable ? state.staysailSide : undefined,
+        );
+  const sails: [SailForce, SailSpec, number][] = [
     [main, spec.sails.main, mainHeight],
     [jib, spec.sails.jib, jibHeight],
-  ] as const) {
+  ];
+  if (staysailSpec) sails.push([staysail, staysailSpec, state.staysailHoist]);
+  for (const [force, sail, height] of sails) {
     X += force.fx;
     Y += force.fy;
     N += sail.centreOfEffort.x * force.fy;
@@ -342,6 +373,7 @@ export function evaluate(spec: BoatSpec, state: BoatState, controls: Controls, w
       rudder,
       main,
       jib,
+      staysail,
       jibBlanketed,
       hullsImmersed: hulls,
       forces: {
@@ -380,6 +412,12 @@ export function stepBoat(
     clamp(controls.mainHoist, 0, 1),
     dt / (controls.mainHoist > state.mainHoist ? HOIST_SECONDS : LOWER_SECONDS),
   );
+  const staysailTarget = spec.sails.staysail ? clamp(controls.staysailHoist ?? 0, 0, 1) : 0;
+  next.staysailHoist = moveTowards(
+    state.staysailHoist,
+    staysailTarget,
+    dt / (staysailTarget > state.staysailHoist ? HOIST_SECONDS / 2 : LOWER_SECONDS),
+  );
   next.jibHoist = moveTowards(state.jibHoist, clamp(controls.jibHoist, 0, 1), dt / FURL_SECONDS);
   next.mainReef = moveTowards(
     state.mainReef,
@@ -394,6 +432,8 @@ export function stepBoat(
   const { du, dv, dr, dHeelRate, telemetry } = evaluate(spec, next, controls, wind);
   // Unless it is held backed, the genoa blows across to whichever side is leeward.
   if (!controls.jibBacked && telemetry.jib.sheetAngle !== 0) next.jibSide = Math.sign(telemetry.jib.sheetAngle);
+  const staysailHeld = controls.jibBacked && spec.rig.staysail?.sheeting.selfTacking === false;
+  if (!staysailHeld && telemetry.staysail.sheetAngle !== 0) next.staysailSide = Math.sign(telemetry.staysail.sheetAngle);
 
   next.u += du * dt;
   next.v += dv * dt;

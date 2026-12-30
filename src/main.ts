@@ -46,7 +46,7 @@ function startState(): BoatState {
 }
 
 function startControls(): Controls {
-  return { rudder: 0, mainSheet: 0.6, jibSheet: 0.5, mainHoist: 1, jibHoist: 1, mainReef: 0 };
+  return { rudder: 0, mainSheet: 0.6, jibSheet: 0.5, mainHoist: 1, jibHoist: 1, mainReef: 0, staysailHoist: 0, staysailSheet: 0.5 };
 }
 
 let state = startState();
@@ -232,6 +232,7 @@ function handleInput(dt: number): void {
   if (keys.wasPressed('Equal', 'NumpadAdd')) chart.zoom(-1);
   if (keys.wasPressed('KeyM')) controls.mainHoist = controls.mainHoist > 0 ? 0 : 1;
   if (keys.wasPressed('KeyJ')) controls.jibHoist = controls.jibHoist > 0 ? 0 : 1;
+  if (keys.wasPressed('KeyY')) controls.staysailHoist = controls.staysailHoist ? 0 : 1;
   const maxReefs = spec.sails.main.reefs.length;
   if (keys.wasPressed('KeyZ')) controls.mainReef = Math.min(maxReefs, controls.mainReef + 1);
   if (keys.wasPressed('KeyX')) controls.mainReef = Math.max(0, controls.mainReef - 1);
@@ -266,6 +267,9 @@ function handleInput(dt: number): void {
   if (keys.isHeld('KeyS')) controls.mainSheet = clamp(controls.mainSheet + SHEET_RATE * dt, 0, 1);
   if (keys.isHeld('KeyE')) controls.jibSheet = clamp(controls.jibSheet - SHEET_RATE * dt, 0, 1);
   if (keys.isHeld('KeyQ')) controls.jibSheet = clamp(controls.jibSheet + SHEET_RATE * dt, 0, 1);
+  const staysailSheet = controls.staysailSheet ?? 0.5;
+  if (keys.isHeld('KeyI')) controls.staysailSheet = clamp(staysailSheet - SHEET_RATE * dt, 0, 1);
+  if (keys.isHeld('KeyU')) controls.staysailSheet = clamp(staysailSheet + SHEET_RATE * dt, 0, 1);
   // Hold B to keep the genoa on the side it is on as the bow comes through the wind (backing it).
   controls.jibBacked = keys.isHeld('KeyB');
 }

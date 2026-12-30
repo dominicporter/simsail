@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { reefedSize, type BoatState, type Telemetry } from '../physics/boat';
-import type { BoatSpec } from '../physics/boatSpec';
+import type { BoatSpec, StaysailGeometry } from '../physics/boatSpec';
 
 /**
  * Mast, boom, stays and sails. Positions are in the boat's local frame
@@ -18,6 +18,7 @@ export class RigModel {
   private readonly forestayAxis: THREE.Vector3;
   private readonly jibClew: THREE.Vector3;
   private readonly windArrow = new THREE.Group();
+  private readonly staysail?: StaysailModel;
 
   constructor(
     private readonly spec: BoatSpec,
@@ -93,6 +94,19 @@ export class RigModel {
       this.group.add(wire(hounds, chainplate, materials.spar));
     }
 
+    // Twin backstays from the masthead to the sterns.
+    if (rig.backstay) {
+      const top = new THREE.Vector3(0, mastTop - 0.05, mastZ);
+      for (const side of [-1, 1]) {
+        this.group.add(wire(top, new THREE.Vector3(side * rig.backstay.across, rig.backstay.height, -rig.backstay.x), materials.spar));
+      }
+    }
+
+    if (rig.staysail) {
+      this.staysail = new StaysailModel(rig.staysail, mastZ, materials);
+      this.group.add(this.staysail.group);
+    }
+
     // Masthead wind indicator, pointing the way the apparent wind blows.
     const vane = new THREE.Mesh(
       new THREE.ConeGeometry(0.12, 0.9, 8).rotateX(Math.PI / 2),
@@ -128,8 +142,137 @@ export class RigModel {
     const rollRadius = 0.035 + 0.1 * Math.sqrt(1 - out);
     this.furledRoll.scale.set(rollRadius, 1, rollRadius);
 
+    if (this.staysail) {
+      const angle = restingAngle(telemetry.staysail.sheetAngle, telemetry.awa);
+      this.staysail.update(state.staysailHoist, angle + flap(telemetry.staysail.luffing));
+    }
+
     this.windArrow.rotation.y = -telemetry.awa;
   }
+}
+
+/**
+ * Inner forestay with a hank-on staysail. Lowering it slides the head down the
+ * stay into a bundle on the foredeck. Its sheets are drawn from the clew to the
+ * self-tacking block, or through a fairlead each side and back to the cockpit.
+ */
+class StaysailModel {
+  readonly group = new THREE.Group();
+  private readonly spin = new THREE.Group();
+  private readonly sail: THREE.Mesh;
+  private readonly bundle: THREE.Mesh;
+  private readonly axis: THREE.Vector3;
+  private readonly clew: THREE.Vector3;
+  private readonly clewMarker = new THREE.Object3D();
+  private readonly sheets: THREE.Line[] = [];
+  private readonly block?: THREE.Mesh;
+
+  constructor(
+    private readonly geometry: StaysailGeometry,
+    mastZ: number,
+    materials: { spar: THREE.Material; sailcloth: THREE.Material; cover: THREE.Material },
+  ) {
+    const { tack: t, headHeight, clewHeight, foot, sheeting } = geometry;
+    const tack = new THREE.Vector3(0, t.height, -t.x);
+    const head = new THREE.Vector3(0, headHeight, mastZ).sub(tack); // relative to the tack
+    this.clew = new THREE.Vector3(0, clewHeight - t.height, foot);
+    this.axis = head.clone().normalize();
+    const rake = Math.atan2(head.z, head.y);
+
+    const frame = new THREE.Group();
+    frame.position.copy(tack);
+    frame.rotation.x = rake;
+    frame.add(this.spin);
+    this.group.add(frame);
+
+    const toFrame = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -rake);
+    this.sail = new THREE.Mesh(
+      sailGeometry(new THREE.Vector3(), head.clone().applyQuaternion(toFrame), this.clew.clone().applyQuaternion(toFrame), 0.1),
+      materials.sailcloth,
+    );
+    this.sail.castShadow = true;
+    this.spin.add(this.sail);
+    this.clewMarker.position.copy(this.clew).applyQuaternion(toFrame);
+    this.spin.add(this.clewMarker);
+
+    // Inner forestay, with a short pendant down to the deck.
+    const stayLength = head.length();
+    const stay = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, stayLength, 4), materials.spar);
+    stay.position.y = stayLength / 2;
+    frame.add(stay);
+    if (t.pendant > 0) this.group.add(wire(new THREE.Vector3(0, t.height - t.pendant, -t.x), tack, materials.spar));
+
+    // Lowered: flaked along the foot at the tack.
+    this.bundle = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, foot * 0.8, 8), materials.cover);
+    this.bundle.rotation.x = Math.PI / 2;
+    this.bundle.position.set(0, t.height + 0.05, -t.x + foot * 0.4);
+    this.group.add(this.bundle);
+
+    const rope = new THREE.LineBasicMaterial({ color: 0x1d2a44 });
+    const sheetCount = sheeting.selfTacking ? 1 : 2;
+    for (let i = 0; i < sheetCount; i++) {
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([tack, tack, tack]), rope);
+      line.frustumCulled = false;
+      this.sheets.push(line);
+      this.group.add(line);
+    }
+    if (sheeting.selfTacking) {
+      const { block } = sheeting;
+      const track = new THREE.Mesh(new THREE.BoxGeometry(block.trackHalfWidth * 2, 0.03, 0.05), materials.spar);
+      track.position.set(0, block.height, -block.x);
+      this.group.add(track);
+      this.block = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), materials.spar);
+      this.block.position.set(0, block.height + 0.04, -block.x);
+      this.group.add(this.block);
+    } else {
+      for (const side of [-1, 1]) {
+        const { fairlead, winch } = sheeting;
+        const lead = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), materials.spar);
+        lead.position.set(side * fairlead.across, fairlead.height, -fairlead.x);
+        const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.14, 10), materials.spar);
+        drum.position.set(side * winch.across, winch.height + 0.07, -winch.x);
+        this.group.add(lead, drum);
+      }
+    }
+  }
+
+  update(hoist: number, clewAngle: number): void {
+    const up = Math.max(hoist, 0.01);
+    this.sail.visible = hoist > 0.02;
+    this.spin.rotation.y = rotationForClewAngle(this.axis, this.clew, clewAngle);
+    this.sail.scale.set(Math.sign(clewAngle) || 1, up, 1);
+    this.bundle.visible = hoist < 0.97;
+    const radius = 0.04 + 0.08 * Math.sqrt(1 - hoist);
+    this.bundle.scale.set(radius, 1, radius);
+
+    // The clew in the rig's frame, following the spin and the hoist.
+    this.spin.updateWorldMatrix(true, false);
+    const local = this.clewMarker.position.clone();
+    local.x *= Math.sign(clewAngle) || 1;
+    local.y *= up;
+    const clew = this.group.worldToLocal(this.spin.localToWorld(local));
+
+    const { sheeting } = this.geometry;
+    if (sheeting.selfTacking) {
+      const block = this.block!.position;
+      block.x = THREE.MathUtils.clamp(clew.x, -sheeting.block.trackHalfWidth, sheeting.block.trackHalfWidth);
+      setLine(this.sheets[0]!, [clew, block]);
+    } else {
+      const { fairlead, winch } = sheeting;
+      [-1, 1].forEach((side, i) => {
+        const lead = new THREE.Vector3(side * fairlead.across, fairlead.height, -fairlead.x);
+        const drum = new THREE.Vector3(side * winch.across, winch.height + 0.1, -winch.x);
+        setLine(this.sheets[i]!, [clew, lead, drum]);
+      });
+    }
+  }
+}
+
+function setLine(line: THREE.Line, points: THREE.Vector3[]): void {
+  const position = line.geometry.getAttribute('position') as THREE.BufferAttribute;
+  points.forEach((p, i) => position.setXYZ(i, p.x, p.y, p.z));
+  for (let i = points.length; i < position.count; i++) position.setXYZ(i, points.at(-1)!.x, points.at(-1)!.y, points.at(-1)!.z);
+  position.needsUpdate = true;
 }
 
 function wire(from: THREE.Vector3, to: THREE.Vector3, material: THREE.Material): THREE.Mesh {

@@ -35,11 +35,13 @@ cardinal buoy off Leith.
 | C | Centre the helm (disengages the autopilot) |
 | W / S | Trim / ease the mainsheet |
 | E / Q | Trim / ease the genoa sheet |
+| I / U | Trim / ease the staysail sheet |
 | M | Hoist or lower the main |
-| Z / X | Put in / shake out a reef in the main (two reefs) |
+| Z / X | Put in / shake out a reef in the main (two reefs on Tahnee, four on Janus) |
 | J | Roll the genoa fully away or out |
 | F / G | Hold to roll the genoa in / out partway |
-| B | Hold to back the genoa: it stays on its side as the bow comes through the wind |
+| Y | Hoist or lower the staysail (it starts down) |
+| B | Hold to back the genoa: it stays on its side as the bow comes through the wind. Janus's staysail is held back with it; Tahnee's self-tacks |
 | T | Show or hide the track line |
 | N | Show or hide the chart plotter |
 | − / + | Chart range out / in (⅛ to 8 nautical miles) |
@@ -57,7 +59,7 @@ already built.
 ### On a phone or tablet
 
 Touch screens and narrow windows get a touch layout: hold-down buttons for the
-helm, mainsheet and genoa sheet, and Back genoa, along the bottom. **Helm**
+helm, mainsheet, genoa and staysail sheets, and Back genoa, along the bottom. **Helm**
 puts you at the wheel, **Chart** shows the chart plotter, and **☰** opens wind and time settings, the autopilot,
 day/night, reset, and the other boat actions. Drag to look around and pinch to
 zoom. The buttons drive the same controls as the keyboard, so they behave
@@ -85,7 +87,10 @@ can be tested and run headless.
   how far the sail may swing out, so easing too far makes it luff and
   over-trimming stalls it. Hoisting, reefing and furling take a few seconds,
   and shrink the sail and lower its centre of effort. When running, the main
-  blankets part of the genoa.
+  blankets part of the genoa. Both boats are cutters with a hank-on staysail
+  on an inner forestay: it sits in the genoa's wind shadow, so it adds most
+  with the genoa rolled away. Tahnee's self-tacks on a block just forward of
+  the mast; Janus's has a sheet each side led back to the cockpit.
 - **Keels, rudders and hulls** (`foil.ts`): finite-wing lift with stall,
   flat-plate behaviour beyond it. Leeway emerges from the balance between
   sail side force and appendage lift.
@@ -224,7 +229,8 @@ derived files in `public/coast` (`forth.bin`, `forth.json` and
 
 ## Known gaps
 
-- The cutter staysail isn't modelled, and the genoa can't be goosewinged (poled out to windward).
+- The genoa can't be goosewinged (poled out to windward), and the genoa and
+  staysail are treated as separate sails rather than as one slot.
 - Tacking hasn't been checked against owners' reports that tacks stall unless entered with speed.
 - No pitch or heave, and waves don't affect the boat.
 - No traveller, outhaul, twist or other sail controls yet.

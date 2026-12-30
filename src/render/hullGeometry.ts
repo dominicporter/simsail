@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { BoatAppearance, SheerStripe } from '../boats/appearance';
+import type { BoatAppearance, SheerBand } from '../boats/appearance';
 
 /**
  * Geometry builders for the boat model. They return geometry in the boat's
@@ -140,9 +140,10 @@ export function hullDeckGeometry(a: BoatAppearance['hull'], loa: number): THREE.
  * A painted band following the sheer on both faces of one hull, sitting just
  * proud of the surface.
  */
-export function sheerStripeGeometry(a: BoatAppearance['hull'], loa: number, stripe: SheerStripe): THREE.BufferGeometry {
+export function sheerStripeGeometry(a: BoatAppearance['hull'], loa: number, stripe: SheerBand, sides: readonly number[] = [-1, 1]): THREE.BufferGeometry {
   const steps = 64;
   const positions: number[] = [];
+  const uvs: number[] = [];
   const indices: number[] = [];
   // The point on a section at height y: invert the section's height profile.
   const atHeight = (sec: Section, y: number, side: number) => {
@@ -152,13 +153,17 @@ export function sheerStripeGeometry(a: BoatAppearance['hull'], loa: number, stri
     p.x += side * 0.004;
     return p;
   };
-  for (const side of [-1, 1]) {
+  for (const side of sides) {
     const first = positions.length / 3;
     for (let i = 0; i <= steps; i++) {
       const sec = hullSection(a, loa, stripe.from + ((stripe.to - stripe.from) * i) / steps);
       const top = atHeight(sec, sec.sheer - stripe.below, side);
       const bottom = atHeight(sec, sec.sheer - stripe.below - stripe.depth, side);
       positions.push(top.x, top.y, top.z, bottom.x, bottom.y, bottom.z);
+      // Texture runs bow to stern on the port side and stern to bow on starboard,
+      // so lettering reads left to right from outside on both.
+      const u = side < 0 ? 1 - i / steps : i / steps;
+      uvs.push(u, 1, u, 0);
     }
     for (let i = 0; i < steps; i++) {
       const a0 = first + i * 2;
@@ -167,6 +172,7 @@ export function sheerStripeGeometry(a: BoatAppearance['hull'], loa: number, stri
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   return geometry;

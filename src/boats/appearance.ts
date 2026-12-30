@@ -20,6 +20,7 @@ export interface BoatAppearance {
   };
   /** Paint following the sheer: rubbing strakes and stripes. */
   sheerStripes?: readonly SheerStripe[];
+  hullName?: HullName;
   keel: {
     /** Fore and aft ends of the keel (x), and the depth of its bottom edge below the waterline. */
     frontX: number;
@@ -30,8 +31,14 @@ export interface BoatAppearance {
   /** Height of the bridgedeck and foredeck between the hulls. */
   deckHeight: number;
   bridgedeck: { frontX: number; backX: number; undersideHeight: number };
-  /** Netting between the bows, from the stem heads back to the bridgedeck. */
-  trampoline?: { frontX: number; backX: number };
+  /**
+   * A thin foredeck between the bows, from the bridgedeck forward to `frontX`,
+   * with trampoline panels set into it (fore and aft ends, centre across, half width).
+   */
+  foredeck?: {
+    frontX: number;
+    trampolines: readonly { frontX: number; backX: number; across: number; halfWidth: number }[];
+  };
   nacelle?: { frontX: number; backX: number; bottomHeight: number; halfWidth: number };
   /** Flush hatches in the foredeck: [x forward of the CG, distance to starboard]. */
   foredeckHatches?: readonly (readonly [number, number])[];
@@ -43,6 +50,11 @@ export interface BoatAppearance {
     backX: number;
     roofHeight: number;
     halfWidth: number;
+    /**
+     * A cabin as wide as the boat: its sides follow the hulls' outer topsides,
+     * set in by this small lip. `halfWidth` is then only an upper limit.
+     */
+    lip?: number;
     /** Cockpit coamings: side panels sloping from the back of the roof down to the deck at this x. */
     coamingFootX?: number;
     /** Separate side windows instead of one long band: fore and aft ends and bottom and top heights. */
@@ -60,8 +72,18 @@ export interface BoatAppearance {
     // Aft edge of the hard top and canvas; the deck behind it is open.
     backX: number;
   };
-  /** A canvas sprayhood over the companionway at the back of the coachroof roof. */
-  sprayhood?: { frontX: number; backX: number; halfWidth: number; height: number };
+  /**
+   * Guardrails from the bow pulpit back to `aftX` (by default most of the way
+   * aft along the sheer), stepping up over the coachroof roof if
+   * `overCoachroof`, with optional netting below.
+   */
+  guardrails?: { aftX: number; overCoachroof: boolean; netting?: number };
+  /** A wooden rail round the cockpit at this height, from `fromX` back to `backX`, `across` out from the centreline. */
+  cockpitRail?: { height: number; fromX: number; backX: number; across: number };
+  /** The companionway: washboards in the back of the coachroof and a sliding hatch in the roof, centred `across` to starboard. */
+  companionway?: { across: number; halfWidth: number; hatchLength: number };
+  /** A canvas sprayhood over the companionway at the back of the coachroof roof, centred `across` to starboard. */
+  sprayhood?: { frontX: number; backX: number; across?: number; halfWidth: number; height: number };
   cockpit: { backX: number; soleHeight: number };
   /** Where the wheel is (x forward of the CG, across to starboard, height), and the helmsman's eyes. */
   helm: { x: number; across: number; wheelHeight: number; eyeX: number; eyeHeight: number };
@@ -98,13 +120,23 @@ export interface BoatAppearance {
   };
 }
 
-/** A band of paint following the sheer, along part of the hull. */
-export interface SheerStripe {
+/** A band following the sheer, along part of the hull. */
+export interface SheerBand {
   /** Fore-and-aft extent as fractions of the length, 0 at the stern and 1 at the bow. */
   from: number;
   to: number;
   /** Distance of its top edge below the sheer, and its depth. */
   below: number;
   depth: number;
+}
+
+/** A stripe of paint following the sheer. */
+export interface SheerStripe extends SheerBand {
+  colour: number;
+}
+
+/** The boat's name painted on the outside of each hull, filling a band. */
+export interface HullName extends SheerBand {
+  text: string;
   colour: number;
 }

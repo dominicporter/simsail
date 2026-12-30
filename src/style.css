@@ -522,7 +522,7 @@ dd {
 .touch-sheets {
   display: grid;
   grid-template-columns: auto 1fr 1fr;
-  grid-template-rows: 1fr 1fr;
+  grid-template-rows: 1fr 1fr 1fr;
   gap: 6px;
   align-items: center;
   flex: 1;

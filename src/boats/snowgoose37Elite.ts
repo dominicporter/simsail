@@ -1,4 +1,4 @@
-import { appendage, type BoatSpec, type RigGeometry } from '../physics/boatSpec';
+import { appendage, staysailShape, type BoatSpec, type RigGeometry } from '../physics/boatSpec';
 import type { FoilSection } from '../physics/foil';
 import type { SailSpec } from '../physics/sail';
 import { DEG } from '../physics/units';
@@ -11,6 +11,7 @@ import type { BoatAppearance } from './appearance';
  *   SOURCED  – published figure. No official Prout specification has been
  *              found, so these come from brokers, data sites and reviews.
  *   DRAWING  – measured off the published sail plan, scaled by LOA.
+ *   OWNER    – from the owner, who knows the boat.
  *   ESTIMATE – a reasoned guess for a boat of this type.
  *   TUNING   – a modelling parameter with no direct measurement, calibrated
  *              against owners' reported speeds (see CALIBRATION_TARGETS).
@@ -38,6 +39,16 @@ const rig: RigGeometry = {
   jibFoot: 5.6, // DRAWING: the genoa barely overlaps the mast (about 105%)
   jibTackHeight: 0.5, // ESTIMATE: furler drum on a short pendant, so the foot clears the coachroof
   jibClewHeight: 1.5, // ESTIMATE: clew sits above the coachroof roof
+  // OWNER: twin backstays from the masthead to the sterns.
+  backstay: { x: -LOA / 2 + 0.15, across: 3.65 / 2, height: 1.2 },
+  // OWNER: inner forestay with a hank-on, self-tacking staysail sheeted to a block just forward of the mast.
+  staysail: {
+    tack: { x: 1.8, height: 2.12, pendant: 0.07 }, // OWNER: on the coachroof just above the windscreen
+    headHeight: 10.6, // ESTIMATE: about three quarters of the way up the foretriangle
+    clewHeight: 2.4, // ESTIMATE: just above the coachroof roof
+    foot: 2.35, // ESTIMATE: the clew reaches back to the sheet block
+    sheeting: { selfTacking: true, block: { x: LOA / 2 - 6.9 + 0.5, height: 2.08, trackHalfWidth: 0.6 } },
+  },
 };
 
 const sailSection: FoilSection = {
@@ -78,6 +89,15 @@ const jib: SailSpec = {
   reefs: [], // roller furled
   minSheetAngle: 19 * DEG, // ESTIMATE: sheet block on the hull side deck; the clew cannot come inside the shrouds
   maxSheetAngle: 80 * DEG, // ESTIMATE
+  section: sailSection,
+};
+
+const staysail: SailSpec = {
+  name: 'Staysail',
+  ...staysailShape(rig, rig.staysail!), // ESTIMATE: about 9.5 m²
+  reefs: [],
+  minSheetAngle: 10 * DEG, // ESTIMATE: the self-tacking block is on the centreline
+  maxSheetAngle: 50 * DEG, // ESTIMATE
   section: sailSection,
 };
 
@@ -170,7 +190,7 @@ export const snowgoose37Elite: BoatSpec = {
     flowStraightening: 0.5, // ESTIMATE: typical of ship manoeuvring models (0.4–0.6); long keel and skeg ahead
   },
   rig,
-  sails: { main, jib },
+  sails: { main, jib, staysail },
   windage: {
     frontalArea: 7, // ESTIMATE: tall bridgedeck front and coachroof; owners note lots of windage. Rig drag is in the sails' cd0
     sideArea: 18, // ESTIMATE

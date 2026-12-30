@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { SeaState } from '../world/seaState';
-import type { BoatAppearance } from '../boats/appearance';
+import type { BoatAppearance, HullName } from '../boats/appearance';
 import type { BoatState, Telemetry } from '../physics/boat';
 import type { BoatSpec } from '../physics/boatSpec';
 import {
@@ -106,8 +106,24 @@ export class BoatModel {
         polygonOffsetUnits: -2,
       }),
     }));
+    const name = look.hullName;
+    const nameMaterial = name
+      ? new THREE.MeshStandardMaterial({
+          map: nameTexture(name, (name.to - name.from) * spec.loa),
+          transparent: true,
+          roughness: 0.45,
+          side: THREE.DoubleSide,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+        })
+      : null;
     for (const side of [-1, 1]) {
       const x = side * halfSpacing;
+      if (name && nameMaterial) {
+        // On the outside of each hull only.
+        add(new THREE.Mesh(sheerStripeGeometry(look.hull, spec.loa, name, [side]), nameMaterial), false).position.x = x;
+      }
       add(new THREE.Mesh(hullGeo, hullSkin)).position.x = x;
       // The hull below casts the shadow; a deck skin casting its own stripes itself with acne.
       add(new THREE.Mesh(deckGeo, deck), false).position.x = x;
@@ -172,10 +188,28 @@ export class BoatModel {
       hatch.position.set(across, deckHeight + 0.02, -hx);
     }
 
-    // Trampoline netting between the bows, with a beam across at the front.
-    if (look.trampoline) {
-      const t = look.trampoline;
-      const netHeight = sheer((t.frontX + t.backX) / 2) - 0.08;
+    // Thin foredeck between the bows with trampoline panels set into it.
+    if (look.foredeck) {
+      const f = look.foredeck;
+      const thickness = 0.06;
+      const plan = new THREE.Shape();
+      plan.moveTo(-halfSpacing, bd.frontX);
+      plan.lineTo(halfSpacing, bd.frontX);
+      plan.lineTo(halfSpacing, f.frontX);
+      plan.lineTo(-halfSpacing, f.frontX);
+      for (const t of f.trampolines) {
+        const hole = new THREE.Path();
+        hole.moveTo(t.across - t.halfWidth, t.backX);
+        hole.lineTo(t.across - t.halfWidth, t.frontX);
+        hole.lineTo(t.across + t.halfWidth, t.frontX);
+        hole.lineTo(t.across + t.halfWidth, t.backX);
+        plan.holes.push(hole);
+      }
+      const slab = new THREE.ExtrudeGeometry(plan, { depth: thickness, bevelEnabled: false });
+      // Plan (across, forward, up) to the boat frame (x starboard, z aft, y up).
+      slab.rotateX(-Math.PI / 2);
+      slab.translate(0, deckHeight - thickness, 0);
+      add(new THREE.Mesh(slab, deck));
       const netting = new THREE.MeshStandardMaterial({
         color: colours.trampoline ?? 0x2f4f3a,
         roughness: 0.9,
@@ -183,18 +217,35 @@ export class BoatModel {
         opacity: 0.85,
         side: THREE.DoubleSide,
       });
-      const net = add(new THREE.Mesh(new THREE.PlaneGeometry(spec.hull.spacing - look.hull.deckHalfWidth, t.frontX - t.backX), netting), false);
-      net.rotation.x = -Math.PI / 2;
-      net.position.set(0, netHeight, -(t.frontX + t.backX) / 2);
-      const beam = add(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, spec.hull.spacing, 10), spar));
-      beam.rotation.z = Math.PI / 2;
-      beam.position.set(0, netHeight, -t.frontX);
+      for (const t of f.trampolines) {
+        const net = add(new THREE.Mesh(new THREE.PlaneGeometry(2 * t.halfWidth, t.frontX - t.backX), netting), false);
+        net.rotation.x = -Math.PI / 2;
+        net.position.set(t.across, deckHeight - thickness / 2, -(t.frontX + t.backX) / 2);
+      }
     }
 
     // Coachroof with its windows.
     const c = look.coachroof;
     const roofBase = Math.min(deckHeight, sheer(c.backX)) - 0.1;
-    add(new THREE.Mesh(coachroofGeometry(c, roofBase), gelcoat));
+    // Outer edge of the hull at deck level, x forward of the CG.
+    const hullOuter = (x: number) =>
+      halfSpacing + sheerPoint(look.hull, spec.loa, THREE.MathUtils.clamp((x + spec.loa / 2) / spec.loa, 0, 1), 1).x;
+    // A full-width cabin's sides follow the hulls; otherwise they stand at halfWidth.
+    const cabinSide = (x: number) => (c.lip === undefined ? c.halfWidth : Math.min(c.halfWidth, hullOuter(x) - c.lip));
+    // Move every vertex out (or in) to the cabin side plus `offset`, keeping its side of the centreline.
+    const toCabinSide = (geometry: THREE.BufferGeometry, offset: number, onlyBeyond = 0) => {
+      const position = geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < position.count; i++) {
+        const px = position.getX(i);
+        const side = cabinSide(-position.getZ(i)) + offset;
+        if (Math.abs(px) >= onlyBeyond) position.setX(i, Math.sign(px) * (onlyBeyond > 0 ? Math.min(Math.abs(px), side) : side));
+      }
+      geometry.computeVertexNormals();
+      return geometry;
+    };
+    const roofGeometry = coachroofGeometry(c, roofBase);
+    if (c.lip !== undefined) toCabinSide(roofGeometry, 0, 0.001);
+    add(new THREE.Mesh(roofGeometry, gelcoat));
     const slopeX = (y: number) => c.frontX + ((c.windscreenTopX - c.frontX) * (y - deckHeight)) / (c.roofHeight - deckHeight);
     const sidePanel = (shape: THREE.Shape) => {
       const geometry = new THREE.ShapeGeometry(shape);
@@ -224,13 +275,16 @@ export class BoatModel {
     }
     for (const shape of windowShapes) {
       const geometry = sidePanel(shape);
-      for (const side of [-1, 1]) add(new THREE.Mesh(geometry, glass), false).position.x = side * (c.halfWidth + 0.065);
+      for (const side of [-1, 1]) {
+        if (c.lip === undefined) add(new THREE.Mesh(geometry, glass), false).position.x = side * (c.halfWidth + 0.065);
+        else add(new THREE.Mesh(toCabinSide(geometry.clone().translate(side, 0, 0), 0.008), glass), false);
+      }
     }
     const screenAt = (f: number, across: number) => {
       const y = deckHeight + f * (c.roofHeight - deckHeight);
       return new THREE.Vector3(across, y, -(slopeX(y) + 0.07));
     };
-    const w = c.halfWidth - 0.15;
+    const w = cabinSide(c.frontX) - 0.15;
     add(
       new THREE.Mesh(quad(screenAt(0.4, -w), screenAt(0.4, w), screenAt(0.85, w), screenAt(0.85, -w)), glass),
       false,
@@ -243,7 +297,34 @@ export class BoatModel {
       coaming.lineTo(c.coamingFootX, sheer(c.coamingFootX) + 0.05);
       coaming.lineTo(c.coamingFootX, roofBase);
       const geometry = sidePanel(coaming);
-      for (const side of [-1, 1]) add(new THREE.Mesh(geometry, gelcoat)).position.x = side * (c.halfWidth + 0.03);
+      for (const side of [-1, 1]) {
+        if (c.lip === undefined) add(new THREE.Mesh(geometry, gelcoat)).position.x = side * (c.halfWidth + 0.03);
+        else add(new THREE.Mesh(toCabinSide(geometry.clone().translate(side, 0, 0), 0.004), gelcoat));
+      }
+    }
+
+    // Wooden rail round the cockpit, on posts.
+    if (look.cockpitRail) {
+      const r = look.cockpitRail;
+      const length = r.fromX - r.backX;
+      for (const side of [-1, 1]) {
+        const rail = add(new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.09, length), teak));
+        rail.position.set(side * r.across, r.height, -(r.fromX + r.backX) / 2);
+        const post = add(new THREE.Mesh(new THREE.BoxGeometry(0.06, r.height - sheer(r.backX), 0.06), teak));
+        post.position.set(side * r.across, (r.height + sheer(r.backX)) / 2, -r.backX);
+      }
+      const back = add(new THREE.Mesh(new THREE.BoxGeometry(2 * r.across + 0.07, 0.09, 0.07), teak));
+      back.position.set(0, r.height, -r.backX);
+    }
+
+    // Companionway: teak washboards in the back of the coachroof, and a sliding hatch above.
+    if (look.companionway) {
+      const cw = look.companionway;
+      const doorHeight = c.roofHeight - 0.04 - deckHeight;
+      const washboards = add(new THREE.Mesh(new THREE.BoxGeometry(2 * cw.halfWidth, doorHeight, 0.04), teak));
+      washboards.position.set(cw.across, deckHeight + doorHeight / 2, -c.backX + 0.01);
+      const hatch = add(new THREE.Mesh(new THREE.BoxGeometry(2 * cw.halfWidth + 0.1, 0.06, cw.hatchLength), gelcoat));
+      hatch.position.set(cw.across, c.roofHeight + 0.03, -(c.backX + cw.hatchLength / 2));
     }
 
     // Sprayhood over the companionway: tall at its open aft edge, curving down forward,
@@ -261,7 +342,7 @@ export class BoatModel {
       const sideGeo = sidePanel(side);
       for (const s of [-1, 1]) {
         const panel = add(new THREE.Mesh(sideGeo, cloth));
-        panel.position.x = s * h.halfWidth;
+        panel.position.x = (h.across ?? 0) + s * h.halfWidth;
         this.covers.push(panel);
       }
       // The top: the aft part (the bow over the hatch) in cloth, the front in clear plastic.
@@ -270,7 +351,8 @@ export class BoatModel {
         const positions: number[] = [];
         const indices: number[] = [];
         points.forEach((p, i) => {
-          positions.push(-h.halfWidth, p.y, -p.x, h.halfWidth, p.y, -p.x);
+          const across = h.across ?? 0;
+          positions.push(across - h.halfWidth, p.y, -p.x, across + h.halfWidth, p.y, -p.x);
           if (i > 0) indices.push(2 * i - 2, 2 * i - 1, 2 * i, 2 * i - 1, 2 * i + 1, 2 * i);
         });
         const geometry = new THREE.BufferGeometry();
@@ -329,19 +411,43 @@ export class BoatModel {
       this.hullGroup.add(bracket);
     }
 
-    // Guardrails, stanchions and bow pulpits.
+    // Guardrails, stanchions and bow pulpits, stepping up over the coachroof if it reaches the sides.
     const railHeight = 0.6;
+    const rails = look.guardrails;
+    const sAft = rails ? (rails.aftX + spec.loa / 2) / spec.loa : 0.04;
+    const roofAt = (x: number) => {
+      if (!rails?.overCoachroof || x < c.backX || x > c.frontX) return -Infinity;
+      if (x <= c.windscreenTopX) return c.roofHeight;
+      return deckHeight + ((c.roofHeight - deckHeight) * (c.frontX - x)) / (c.frontX - c.windscreenTopX);
+    };
+    const netting = rails?.netting
+      ? new THREE.MeshStandardMaterial({ color: rails.netting, roughness: 0.9, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false })
+      : null;
+    const railSteps = rails ? 28 : 14;
     for (const side of [-1, 1]) {
       const x = side * halfSpacing;
       const rail: THREE.Vector3[] = [];
-      for (let i = 0; i <= 14; i++) {
-        const s = 0.04 + (0.88 * i) / 14;
+      const bases: THREE.Vector3[] = [];
+      for (let i = 0; i <= railSteps; i++) {
+        const s = sAft + ((0.92 - sAft) * i) / railSteps;
         const p = sheerPoint(look.hull, spec.loa, s, side);
         p.x = x + p.x * 0.92;
-        const stanchionBase = p.clone();
+        p.y = Math.max(p.y, roofAt(-p.z));
+        bases.push(p.clone());
         p.y += railHeight;
         rail.push(p);
-        if (i % 2 === 0) this.hullGroup.add(tube(stanchionBase, p, 0.018, steel));
+        if (i % (railSteps / 7) === 0) this.hullGroup.add(tube(bases[i]!, p, 0.018, steel));
+      }
+      if (netting) {
+        const positions: number[] = [];
+        for (let i = 0; i < railSteps; i++) {
+          const [a, b, ra, rb] = [bases[i]!, bases[i + 1]!, rail[i]!, rail[i + 1]!];
+          positions.push(a.x, a.y, a.z, b.x, b.y, b.z, rb.x, rb.y, rb.z, a.x, a.y, a.z, rb.x, rb.y, rb.z, ra.x, ra.y, ra.z);
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geometry.computeVertexNormals();
+        this.hullGroup.add(new THREE.Mesh(geometry, netting));
       }
       // Pulpit around the bow, back along the inner edge.
       const bowTip = sheerPoint(look.hull, spec.loa, 0.99, side);
@@ -553,6 +659,31 @@ const ROOF_WINDOW_HALF_WIDTH = 1.3;
 const TILLER_HEIGHT = 0.12;
 /** About 1½ turns of the wheel from centre to full rudder (25°). */
 const WHEEL_TURNS_PER_RADIAN = (1.5 * 2 * Math.PI) / (25 * (Math.PI / 180));
+
+/** The boat's name lettered across a transparent texture sized to its band (length in metres). */
+function nameTexture(name: HullName, length: number): THREE.CanvasTexture {
+  const height = 128;
+  const width = Math.round((height * length) / name.depth);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = `#${name.colour.toString(16).padStart(6, '0')}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  let size = height * 0.95;
+  ctx.font = `italic bold ${size}px Georgia, serif`;
+  const fit = (width * 0.9) / ctx.measureText(name.text).width;
+  if (fit < 1) {
+    size *= fit;
+    ctx.font = `italic bold ${size}px Georgia, serif`;
+  }
+  ctx.fillText(name.text, width / 2, height / 2);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
 
 /** Height of the sheer (side deck) at a fore-and-aft position x, as in hullGeometry. */
 function sheerAt(hull: BoatAppearance['hull'], loa: number, x: number): number {

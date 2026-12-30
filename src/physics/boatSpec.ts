@@ -61,6 +61,49 @@ export interface RigGeometry {
   chainplateHeight?: number;
   /** How far out from the centreline the chainplates are, m; defaults to the hull centrelines. */
   chainplateAcross?: number;
+  /** Backstays from the masthead down to a chainplate each side at the stern: x, across from the centreline, height. */
+  backstay?: { x: number; across: number; height: number };
+  /** Inner forestay with a hank-on staysail. Heights are above the waterline. */
+  staysail?: StaysailGeometry;
+}
+
+export interface StaysailGeometry {
+  /** Where the inner forestay meets the deck (x forward of the CG), the height of the tack, and the pendant below it down to the deck. */
+  tack: { x: number; height: number; pendant: number };
+  /** Where the inner forestay meets the mast. */
+  headHeight: number;
+  clewHeight: number;
+  /** Foot length, m. */
+  foot: number;
+  /**
+   * Self-tacking: one sheet to a block sliding on a short track across the
+   * centreline, so it tacks itself and cannot be backed. Otherwise a sheet each
+   * side through a fairlead and back to a winch in the cockpit.
+   */
+  sheeting:
+    | { selfTacking: true; block: { x: number; height: number; trackHalfWidth: number } }
+    | {
+        selfTacking: false;
+        fairlead: { x: number; across: number; height: number };
+        winch: { x: number; across: number; height: number };
+      };
+}
+
+/** A staysail's area and centre of effort, from its triangle (tack, head at the mast, clew) and a roach allowance. */
+export function staysailShape(rig: RigGeometry, staysail: StaysailGeometry, roach = 1): {
+  area: number;
+  centreOfEffort: { x: number; z: number };
+  footHeight: number;
+} {
+  const { tack, headHeight, clewHeight, foot } = staysail;
+  const head = { x: rig.mastX, z: headHeight };
+  const clew = { x: tack.x - foot, z: clewHeight };
+  const area = 0.5 * Math.abs((head.x - tack.x) * (clew.z - tack.height) - (head.z - tack.height) * (clew.x - tack.x));
+  return {
+    area: area * roach,
+    centreOfEffort: { x: (tack.x + head.x + clew.x) / 3, z: (tack.height + head.z + clew.z) / 3 },
+    footHeight: (tack.height + clewHeight) / 2,
+  };
 }
 
 export interface BoatSpec {
@@ -78,7 +121,7 @@ export interface BoatSpec {
   keel: AppendageSpec;
   rudder: RudderSpec;
   rig: RigGeometry;
-  sails: { main: SailSpec; jib: SailSpec };
+  sails: { main: SailSpec; jib: SailSpec; staysail?: SailSpec };
   windage: {
     /** Area facing the wind from ahead and from abeam, m². */
     frontalArea: number;

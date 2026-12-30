@@ -1,4 +1,4 @@
-import { appendage, type BoatSpec, type RigGeometry } from '../physics/boatSpec';
+import { appendage, staysailShape, type BoatSpec, type RigGeometry } from '../physics/boatSpec';
 import type { FoilSection } from '../physics/foil';
 import type { SailSpec } from '../physics/sail';
 import { DEG } from '../physics/units';
@@ -16,6 +16,7 @@ import type { BoatAppearance } from './appearance';
  *              hank-on headsails, wheel steering, 8 hp long-shaft outboard.
  *   PLAN     – measured off the plan view in the advert, scaled by its 0–24 ft rule.
  *   PHOTO    – measured off the advert's side photo, scaled by LOA (about 61 px/m).
+ *   OWNER    – from the owner, who knows the boat.
  *   ESTIMATE – a reasoned guess for a boat of this type.
  *   TUNING   – a modelling parameter with no direct measurement; there are no
  *              owner reports to calibrate against, so these follow Tahnee's.
@@ -36,6 +37,20 @@ const rig: RigGeometry = {
   jibClewHeight: 0.25, // ESTIMATE: the clew clears the cabin roof
   chainplateHeight: 0.85, // PHOTO: shrouds down to the hulls' outer sheer
   chainplateAcross: 1.72, // PLAN: outside the full-width cabin
+  // OWNER/PHOTO: twin backstays from the masthead to the outer corners of the transoms.
+  backstay: { x: -LOA / 2 + 0.05, across: 1.65, height: 0.6 },
+  // ADVERT/OWNER: cutter rig, with a hank-on staysail on the inner forestay and a sheet each side back to the cockpit.
+  staysail: {
+    tack: { x: 2.5, height: 1.25, pendant: 0.3 }, // ESTIMATE: on the foredeck just aft of the trampolines
+    headHeight: 7.35, // ESTIMATE: about three quarters of the way up the foretriangle
+    clewHeight: 2.0, // ESTIMATE: clears the cabin roof
+    foot: 1.4, // ESTIMATE: the clew stays forward of the mast
+    sheeting: {
+      selfTacking: false,
+      fairlead: { x: 0.1, across: 1.3, height: 1.68 }, // ESTIMATE: on the cabin roof edge
+      winch: { x: -1.8, across: 1.5, height: 1.5 }, // ESTIMATE: on the cockpit coaming
+    },
+  },
 };
 
 const sailSection: FoilSection = {
@@ -72,6 +87,15 @@ const jib: SailSpec = {
   reefs: [],
   minSheetAngle: 18 * DEG, // ESTIMATE: sheeted to the cabin top edge
   maxSheetAngle: 80 * DEG, // ESTIMATE
+  section: sailSection,
+};
+
+const staysail: SailSpec = {
+  name: 'Staysail',
+  ...staysailShape(rig, rig.staysail!), // ESTIMATE: about 3.7 m²
+  reefs: [],
+  minSheetAngle: 20 * DEG, // ESTIMATE: fairleads out on the cabin roof edge
+  maxSheetAngle: 70 * DEG, // ESTIMATE
   section: sailSection,
 };
 
@@ -146,7 +170,7 @@ export const diamond24: BoatSpec = {
     flowStraightening: 0.6, // ESTIMATE: shorter keels ahead than Tahnee's
   },
   rig,
-  sails: { main, jib },
+  sails: { main, jib, staysail },
   windage: {
     frontalArea: 4.0, // ESTIMATE: full-width cabin front and the two hulls
     sideArea: 9, // ESTIMATE
@@ -171,16 +195,17 @@ export const diamond24: BoatSpec = {
 /**
  * Appearance, from the advert's side photo and plan view: blue hulls with
  * vertical topsides, a varnished rubbing strake and a red stripe below it (with
- * a separate red flash at each bow), nearly upright stems and transom sterns,
- * and a sheer that sweeps down aft. Netting between the bows, then a full-width
- * cabin with a raked windscreen, a sprayhood over the companionway and cockpit
- * coamings sloping down to a small aft cockpit, with the wheel on the cabin's
- * aft bulkhead and the outboard on the centreline at the stern.
+ * a separate red flash at each bow, and her name in the gap), nearly upright
+ * stems and transom sterns, and a sheer that sweeps down aft. A foredeck between
+ * the bows with two trampoline panels set into it, then a full-width cabin with a
+ * raked windscreen and cockpit coamings sloping down to a small aft cockpit. On
+ * the cabin's aft bulkhead the wheel is to port and the companionway, under the
+ * sprayhood, to starboard. The outboard is on the centreline at the stern.
  */
 export const diamond24Appearance: BoatAppearance = {
   hull: {
-    sheerHeight: { stern: 0.55, bow: 1.08 }, // PHOTO
-    sheerCurve: 1, // PHOTO: close to a straight line
+    sheerHeight: { stern: 0.55, bow: 1.1 }, // PHOTO
+    sheerCurve: 0.6, // OWNER/PHOTO: rising steeply from the transom, then flattening towards the bow
     deckHalfWidth: 0.475, // PLAN
     maxDepth: 0.34,
     forefootX: 3.55, // PHOTO: nearly upright stem
@@ -191,16 +216,26 @@ export const diamond24Appearance: BoatAppearance = {
     { from: 0.05, to: 0.82, below: 0.13, depth: 0.11, colour: 0xc8283c },
     { from: 0.925, to: 0.985, below: 0.13, depth: 0.15, colour: 0xc8283c },
   ],
+  // OWNER: her name goes in the gap in the stripe (being repainted in the photo). Lettering ESTIMATE.
+  hullName: { text: 'Janus', from: 0.83, to: 0.917, below: 0.1, depth: 0.17, colour: 0xc8283c },
   keel: { frontX: 1.6, backX: -0.9, bottomDepth: 0.6, thickness: 0.12 },
   deckHeight: 0.95, // PHOTO
   bridgedeck: { frontX: 2.4, backX: -1.5, undersideHeight: 0.45 }, // PLAN; underside ESTIMATE
-  trampoline: { frontX: 3.55, backX: 2.4 }, // PLAN
+  // OWNER: two small square trampolines with deck round them. Sizes ESTIMATE.
+  foredeck: {
+    frontX: 3.6,
+    trampolines: [
+      { frontX: 3.35, backX: 2.8, across: -0.43, halfWidth: 0.275 },
+      { frontX: 3.35, backX: 2.8, across: 0.43, halfWidth: 0.275 },
+    ],
+  },
   coachroof: {
     frontX: 1.8, // PHOTO
     windscreenTopX: 1.15, // PHOTO
     backX: -1.5, // PLAN: the helm dashboard
     roofHeight: 1.65, // PHOTO
-    halfWidth: 1.5, // PLAN: nearly out to the hulls' outer sides, inside them where the bows taper
+    halfWidth: 1.75, // OWNER: the roof goes right out to the sides
+    lip: 0.05, // OWNER: with only a small lip outside it
     coamingFootX: -2.95, // PHOTO
     sideWindows: [
       { frontX: 1.45, backX: 0.55, bottom: 1.12, top: 1.5 }, // PHOTO: wrapping round from the windscreen
@@ -208,10 +243,15 @@ export const diamond24Appearance: BoatAppearance = {
       { frontX: -0.86, backX: -1.35, bottom: 1.0, top: 1.23 },
     ],
   },
-  sprayhood: { frontX: -0.2, backX: -1.35, halfWidth: 0.5, height: 0.4 }, // PHOTO
-  cockpit: { backX: -3.6, soleHeight: 0.65 }, // PLAN; sole height ESTIMATE
-  // PLAN: wheel on the aft cabin bulkhead; standing in the cockpit behind it, looking over the roof.
-  helm: { x: -1.6, across: 0, wheelHeight: 1.15, eyeX: -2.4, eyeHeight: 2.25 },
+  companionway: { across: 0.45, halfWidth: 0.28, hatchLength: 0.75 }, // OWNER: to starboard of centre
+  sprayhood: { frontX: -0.35, backX: -1.4, across: 0.45, halfWidth: 0.42, height: 0.4 }, // PHOTO; over the companionway ESTIMATE
+  cockpit: { backX: -3.6, soleHeight: 0.5 }, // PLAN; sole height ESTIMATE
+  // OWNER: guardrails with netting from the bow, over the roof, ending where the cockpit starts.
+  guardrails: { aftX: -1.5, overCoachroof: true, netting: 0xe8e6de },
+  // PHOTO/OWNER: a wooden rail round the cockpit.
+  cockpitRail: { height: 1.12, fromX: -2.3, backX: -3.7, across: 1.68 },
+  // PLAN: wheel on the aft cabin bulkhead, OWNER: to port of centre; standing in the cockpit behind it, looking over the roof.
+  helm: { x: -1.6, across: -0.45, wheelHeight: 1.15, eyeX: -2.4, eyeHeight: 2.25 },
   rudders: { mount: 'transom', tillerLength: 0.8 },
   outboard: { x: -3.75, across: 0 }, // PLAN
   colours: {
