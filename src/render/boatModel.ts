@@ -25,6 +25,9 @@ export class BoatModel {
   readonly root = new THREE.Group();
   private readonly hullGroup = new THREE.Group();
   private readonly rudders: THREE.Object3D[] = [];
+  private tieBar!: THREE.Mesh;
+  private tieBarZ = 0;
+  private wheel!: THREE.Group;
   private readonly rig: RigModel;
 
   constructor(spec: BoatSpec, look: BoatAppearance) {
@@ -49,6 +52,7 @@ export class BoatModel {
     });
     const canvas = new THREE.MeshStandardMaterial({ color: colours.canvas, roughness: 0.9, side: THREE.DoubleSide });
     const steel = new THREE.MeshStandardMaterial({ color: 0xd5d9dd, roughness: 0.25, metalness: 0.8 });
+    const teak = new THREE.MeshStandardMaterial({ color: 0x8a5a2b, roughness: 0.7 });
     const spar = new THREE.MeshStandardMaterial({ color: 0xc8ccd0, roughness: 0.3, metalness: 0.7 });
     const sailcloth = new THREE.MeshStandardMaterial({ color: 0xfbfaf5, roughness: 0.85, side: THREE.DoubleSide });
 
@@ -74,13 +78,32 @@ export class BoatModel {
       skeg.position.set(x, -0.42, -(rudderX + 0.55));
 
       const rudderPivot = new THREE.Group();
-      rudderPivot.position.set(x, -0.25, -(rudderX + 0.15));
+      const pivotY = -0.25;
+      const pivotX = rudderX + 0.15;
+      rudderPivot.position.set(x, pivotY, -pivotX);
       const blade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.55, 0.42), antifoul);
       blade.position.set(0, -0.3, 0.2);
       rudderPivot.add(blade);
+      // Stock up through the aft deck to a tiller pointing forward; all turn with the blade.
+      const tillerY = sheerAt(look.hull, spec.loa, pivotX) + TILLER_HEIGHT - pivotY;
+      const stock = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, tillerY, 10), steel);
+      stock.position.y = tillerY / 2;
+      const tiller = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, TILLER_LENGTH), teak);
+      tiller.position.set(0, tillerY, -TILLER_LENGTH / 2);
+      tiller.castShadow = true;
+      rudderPivot.add(stock, tiller);
       this.hullGroup.add(rudderPivot);
       this.rudders.push(rudderPivot);
+      this.tieBarZ = -pivotX;
     }
+
+    // Tie bar joining the two tiller ends, so the rudders turn together.
+    const tieBarY = sheerAt(look.hull, spec.loa, spec.rudder.centreOfPressure.x + 0.15) + TILLER_HEIGHT;
+    // Dark so it stands out against the deck.
+    const tieBarPaint = new THREE.MeshStandardMaterial({ color: 0x2b2f33, roughness: 0.4, metalness: 0.5 });
+    this.tieBar = add(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, spec.hull.spacing, 10), tieBarPaint));
+    this.tieBar.rotation.z = Math.PI / 2;
+    this.tieBar.position.set(0, tieBarY, this.tieBarZ - TILLER_LENGTH);
 
     // Bridgedeck between the hulls, with the nacelle underneath.
     const bd = look.bridgedeck;
@@ -139,8 +162,19 @@ export class BoatModel {
     const sole = add(new THREE.Mesh(new THREE.BoxGeometry(spec.hull.spacing, soleDepth, cockpitLength), deck));
     sole.position.set(0, bd.undersideHeight + soleDepth / 2, -(bd.backX + look.cockpit.backX) / 2);
 
-    const wheel = add(new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.025, 8, 24), steel));
-    wheel.position.set(halfSpacing - 0.8, deckHeight + 0.45, -(c.backX - 0.6));
+    // Wheel with spokes, so it can be seen turning.
+    this.wheel = new THREE.Group();
+    this.wheel.add(new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.025, 8, 24), steel));
+    for (let k = 0; k < 3; k++) {
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.025, 0.02), steel);
+      spoke.rotation.z = (k * Math.PI) / 3;
+      this.wheel.add(spoke);
+    }
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), teak);
+    knob.position.y = 0.34;
+    this.wheel.add(knob);
+    this.wheel.position.set(halfSpacing - 0.8, deckHeight + 0.45, -(c.backX - 0.6));
+    this.hullGroup.add(this.wheel);
 
     // Cockpit enclosure: a windscreen rising from the back of the coachroof to a flat hard top
     // just under the boom, running back to the end of the cockpit, with cloth sides and back.
@@ -268,7 +302,25 @@ export class BoatModel {
 
     this.rig.update(state, telemetry, time);
     for (const rudder of this.rudders) rudder.rotation.y = telemetry.rudder;
+    // A positive (starboard) rudder swings the tillers to port.
+    this.tieBar.position.x = -Math.sin(telemetry.rudder) * TILLER_LENGTH;
+    this.tieBar.position.z = this.tieBarZ - Math.cos(telemetry.rudder) * TILLER_LENGTH;
+    // Turning the wheel to starboard (clockwise, seen from aft) turns the boat to starboard.
+    this.wheel.rotation.z = -telemetry.rudder * WHEEL_TURNS_PER_RADIAN;
   }
+}
+
+/** Short enough that the tie bar crosses the open aft deck, behind the enclosure. */
+const TILLER_LENGTH = 0.55;
+/** Tiller height above the side deck, m. */
+const TILLER_HEIGHT = 0.12;
+/** About 1½ turns of the wheel from centre to full rudder (25°). */
+const WHEEL_TURNS_PER_RADIAN = (1.5 * 2 * Math.PI) / (25 * (Math.PI / 180));
+
+/** Height of the sheer (side deck) at a fore-and-aft position x, as in hullGeometry. */
+function sheerAt(hull: BoatAppearance['hull'], loa: number, x: number): number {
+  const s = THREE.MathUtils.clamp((x + loa / 2) / loa, 0, 1);
+  return hull.sheerHeight.stern + (hull.sheerHeight.bow - hull.sheerHeight.stern) * s * s;
 }
 
 function quad(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3): THREE.BufferGeometry {

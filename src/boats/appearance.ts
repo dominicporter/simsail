@@ -9,13 +9,10 @@ export interface BoatAppearance {
     sheerHeight: { stern: number; bow: number };
     /** Half the width of each hull at deck level. */
     deckHalfWidth: number;
-    /** Half-width of the transom as a fraction of the maximum. */
-    transomWidth: number;
     /** Depth of the canoe body below the waterline at its deepest. */
     maxDepth: number;
-    /** Where the bottom of the hull meets the stem and the transom (x). */
+    /** Where the bottom of the hull meets the stem (x); canoe sterns mirror it aft. */
     forefootX: number;
-    transomBottomX: number;
   };
   keel: {
     /** Fore and aft ends of the keel (x), and the depth of its bottom edge below the waterline. */

@@ -14,7 +14,7 @@ const STATIONS = 48;
 const PER_SIDE = 14;
 
 interface Section {
-  /** Fore-and-aft position at the bottom and at the sheer (they differ at the raked stem and transom). */
+  /** Fore-and-aft position at the bottom and at the sheer (they differ at the raked stem and stern). */
   xBottom: number;
   xTop: number;
   bottom: number;
@@ -23,20 +23,14 @@ interface Section {
 }
 
 function hullSection(a: BoatAppearance['hull'], loa: number, s: number): Section {
-  // s runs from 0 at the transom to 1 at the bow.
-  const widest = 0.45;
-  const plan =
-    s < widest
-      ? a.transomWidth + (1 - a.transomWidth) * Math.sin((Math.PI / 2) * (s / widest))
-      : Math.cos((Math.PI / 2) * ((s - widest) / (1 - widest))) ** 0.75;
-  const bottom =
-    s < 0.45
-      ? -0.4 * a.maxDepth - 0.6 * a.maxDepth * Math.sin((Math.PI / 2) * (s / 0.45))
-      : s < 0.6
-        ? -a.maxDepth
-        : -a.maxDepth + 0.9 * a.maxDepth * ((s - 0.6) / 0.4) ** 1.6;
+  // s runs from 0 at the stern to 1 at the bow. Canoe sterns mirror the bow,
+  // so plan and bottom depend only on how far the section is from the nearer end.
+  const fromMiddle = Math.abs(2 * s - 1);
+  const plan = Math.cos((Math.PI / 2) * fromMiddle) ** 0.75;
+  const end = (fromMiddle + 1) / 2;
+  const bottom = end < 0.6 ? -a.maxDepth : -a.maxDepth + 0.9 * a.maxDepth * ((end - 0.6) / 0.4) ** 1.6;
   return {
-    xBottom: a.transomBottomX + (a.forefootX - a.transomBottomX) * s,
+    xBottom: -a.forefootX + 2 * a.forefootX * s,
     xTop: -loa / 2 + loa * s,
     bottom,
     sheer: a.sheerHeight.stern + (a.sheerHeight.bow - a.sheerHeight.stern) * s * s,
@@ -57,7 +51,7 @@ function heightToV(y: number): number {
   return (y - HULL_TEXTURE_RANGE.min) / (HULL_TEXTURE_RANGE.max - HULL_TEXTURE_RANGE.min);
 }
 
-/** One hull's topsides and bottom, lofted from cross-sections, with a transom. */
+/** One hull's topsides and bottom, lofted from cross-sections, pointed at both ends. */
 export function hullGeometry(a: BoatAppearance['hull'], loa: number): THREE.BufferGeometry {
   const positions: number[] = [];
   const uvs: number[] = [];
@@ -82,24 +76,6 @@ export function hullGeometry(a: BoatAppearance['hull'], loa: number): THREE.Buff
       indices.push(a0, a0 + 1, b0, a0 + 1, b0 + 1, b0);
     }
   }
-
-  // Transom: a fan from the centre of the stern section.
-  const transom = hullSection(a, loa, 0);
-  const centre = sectionPoint(transom, 0.5, 1);
-  centre.x = 0;
-  const centreIndex = positions.length / 3;
-  positions.push(centre.x, centre.y, centre.z);
-  uvs.push(0, heightToV(centre.y));
-  const transomStart = positions.length / 3;
-  for (let k = 0; k < ring; k++) {
-    const side = k < PER_SIDE ? -1 : 1;
-    const p = sectionPoint(transom, Math.abs(k - PER_SIDE) / PER_SIDE, side);
-    positions.push(p.x, p.y, p.z);
-    uvs.push(0, heightToV(p.y));
-  }
-  for (let k = 0; k < ring - 1; k++) indices.push(centreIndex, transomStart + k + 1, transomStart + k);
-  // Close the top of the transom.
-  indices.push(centreIndex, transomStart, transomStart + ring - 1);
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));

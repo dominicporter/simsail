@@ -194,7 +194,7 @@ export const snowgoose37Elite: BoatSpec = {
 
 /**
  * Appearance, from the sail plan drawing and photos (bow-on, profile, aerial and
- * hauled out): slim round-bilge hulls with raked stems and sloping transoms, a
+ * hauled out): slim round-bilge hulls with raked stems and pointed canoe sterns, a
  * solid foredeck, a V-shaped nacelle under the bridgedeck, and a low wedge-shaped
  * coachroof with a dark window band that ends just behind the mast. From there a
  * second windscreen rises to a flat hard top just under the boom, covering the
@@ -205,10 +205,8 @@ export const snowgoose37EliteAppearance: BoatAppearance = {
   hull: {
     sheerHeight: { stern: 1.15, bow: 1.35 },
     deckHalfWidth: 0.65,
-    transomWidth: 0.85,
     maxDepth: 0.5,
-    forefootX: 4.5,
-    transomBottomX: -5.25,
+    forefootX: 4.5, // the canoe sterns mirror the bows (sail plan drawing)
   },
   keel: { frontX: 3.0, backX: -2.3, bottomDepth: 0.85, thickness: 0.16 },
   bridgedeck: { frontX: 4.3, backX: -1.65, undersideHeight: 0.65 },
