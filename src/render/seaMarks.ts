@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { SeaMark } from '../world/features';
-import { isLit, rhythm, type Rhythm } from '../world/lightRhythm';
+import { isLit, lightPhase, rhythm, type Rhythm } from '../world/lightRhythm';
 import { sampleWaves } from './waves';
 
 /**
@@ -274,11 +274,6 @@ interface Placed {
   light?: { sprite: THREE.Sprite; rhythm: Rhythm; offset: number };
 }
 
-/** Deterministic 0–1 from a position, so lights don't all flash in step. */
-function phaseFor(east: number, north: number): number {
-  const s = Math.sin(east * 12.9898 + north * 78.233) * 43758.5453;
-  return s - Math.floor(s);
-}
 
 export class SeaMarks {
   readonly root = new THREE.Group();
@@ -312,7 +307,7 @@ export class SeaMarks {
         sprite.scale.setScalar(size);
         sprite.position.y = lampHeight;
         object.add(sprite);
-        placed.light = { sprite, rhythm: rhythm(mark.light), offset: phaseFor(mark.east, mark.north) * 100 };
+        placed.light = { sprite, rhythm: rhythm(mark.light), offset: lightPhase(mark.east, mark.north) };
       }
       this.root.add(object);
       this.placed.push(placed);

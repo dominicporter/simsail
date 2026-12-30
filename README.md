@@ -35,6 +35,9 @@ cardinal buoy off Leith.
 | F / G | Hold to roll the genoa in / out partway |
 | B | Hold to back the genoa: it stays on its side as the bow comes through the wind |
 | T | Show or hide the track line |
+| N | Show or hide the chart plotter |
+| − / + | Chart range out / in (⅛ to 8 nautical miles) |
+| O | Chart north-up or course-up |
 | P / R | Pause / reset |
 | Mouse | Drag to orbit, scroll to zoom |
 
@@ -98,6 +101,16 @@ to see the full table.
 
 The 3D model's shape comes from the same file (`snowgoose37EliteAppearance`),
 based on the sail plan and photos.
+
+## Chart plotter
+
+A chart centred on the boat, drawn from the same data as the 3D world: land,
+depth shading (darker blue is shallower), harbour walls, buoys and beacons as
+simplified chart symbols, and lights as magenta flares that go solid as each
+light flashes. It shows the boat with a 6-minute course line, your track, a
+range ring at half range and a compass rose with heading (red) and COG (black)
+markers. Underneath: speed and course over ground, depth and position. Depth
+turns red under 3 m. It's only as good as the rough depth data (see below).
 
 ## Coastline
 

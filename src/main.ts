@@ -15,6 +15,7 @@ import { loadFeatures, Obstacles } from './world/features';
 import { formatLatLon, toLatLon } from './world/geo';
 import { applyGrounding, type Seabed } from './world/grounding';
 import { loadTerrain, type Terrain } from './world/terrain';
+import { ChartPlotter } from './ui/chartPlotter';
 import { Hud } from './ui/hud';
 import { Keyboard } from './ui/input';
 import './style.css';
@@ -69,10 +70,12 @@ let aground = false;
 const seabed: Seabed = {
   heightAt: (east, north) => Math.max(terrain?.heightAt(east, north) ?? -Infinity, obstacles?.heightAt(east, north) ?? -Infinity),
 };
+const chart = new ChartPlotter(document.getElementById('chart')!);
 const coastUrl = new URL('coast/forth', document.baseURI).href;
 loadTerrain(coastUrl)
   .then((loaded) => {
     terrain = loaded;
+    chart.setTerrain(loaded);
     view.scene.add(buildLand(loaded));
     document.getElementById('attribution')!.textContent = `${loaded.meta.attribution} Not for navigation.`;
   })
@@ -80,6 +83,7 @@ loadTerrain(coastUrl)
 loadFeatures(`${coastUrl}-features.json`)
   .then((features) => {
     obstacles = new Obstacles(features.structures);
+    chart.setFeatures(features);
     view.scene.add(buildHarbourStructures(features.structures));
     seaMarks = new SeaMarks(features.marks);
     view.scene.add(seaMarks.root);
@@ -132,6 +136,7 @@ function reset(): void {
   controls = startControls();
   pilot.mode = 'off';
   trail.clear();
+  chart.clearTrack();
   wake.clear();
   slick.clear();
 }
@@ -140,6 +145,10 @@ function handleInput(dt: number): void {
   if (keys.wasPressed('KeyP')) paused = !paused;
   if (keys.wasPressed('KeyR')) reset();
   if (keys.wasPressed('KeyT')) trail.line.visible = !trail.line.visible;
+  if (keys.wasPressed('KeyN')) chart.toggleVisible();
+  if (keys.wasPressed('KeyO')) chart.toggleOrientation();
+  if (keys.wasPressed('Minus', 'NumpadSubtract')) chart.zoom(1);
+  if (keys.wasPressed('Equal', 'NumpadAdd')) chart.zoom(-1);
   if (keys.wasPressed('KeyM')) controls.mainHoist = controls.mainHoist > 0 ? 0 : 1;
   if (keys.wasPressed('KeyJ')) controls.jibHoist = controls.jibHoist > 0 ? 0 : 1;
   const maxReefs = spec.sails.main.reefs.length;
@@ -206,6 +215,7 @@ function frame(timestamp: number): void {
 
   boat.update(state, telemetry, state.time);
   seaMarks?.update(state.time);
+  chart.update(state, frameDt);
   trail.add(state.east, -state.north);
   if (!state.capsized) {
     wake.emit(state.east, state.north, state.heading, telemetry.boatSpeed, state.time);

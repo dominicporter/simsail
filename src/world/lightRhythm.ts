@@ -59,6 +59,12 @@ export function rhythm(light: Light): Rhythm {
   return { period: Math.max(period ?? end + 3, end + 0.5), on };
 }
 
+/** A fixed 0–100 s offset per light from its position, so lights don't all flash in step. */
+export function lightPhase(east: number, north: number): number {
+  const s = Math.sin(east * 12.9898 + north * 78.233) * 43758.5453;
+  return (s - Math.floor(s)) * 100;
+}
+
 export function isLit(r: Rhythm, time: number): boolean {
   const t = ((time % r.period) + r.period) % r.period;
   return r.on.some(([start, end]) => t >= start && t < end);

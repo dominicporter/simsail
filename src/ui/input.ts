@@ -23,10 +23,12 @@ export class Keyboard {
     return codes.some((c) => this.held.has(c));
   }
 
-  /** True once per key press. */
-  wasPressed(code: string): boolean {
-    const hit = this.pressed.has(code);
-    this.pressed.delete(code);
+  /** True once per key press, for any of the given keys. */
+  wasPressed(...codes: string[]): boolean {
+    let hit = false;
+    for (const code of codes) {
+      if (this.pressed.delete(code)) hit = true;
+    }
     return hit;
   }
 
