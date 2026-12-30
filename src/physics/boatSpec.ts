@@ -128,6 +128,15 @@ export interface BoatSpec {
   rudder: RudderSpec;
   rig: RigGeometry;
   sails: { main: SailSpec; jib: SailSpec; staysail?: SailSpec };
+  /**
+   * A catamaran's anchor bridle: a leg from each bow to a hook on the chain
+   * ahead of the boat, so the chain pulls between the hulls rather than on
+   * the bridgedeck, and holds her head to wind better.
+   */
+  anchorBridle?: {
+    /** Length of each leg, bow to hook, m. */
+    leg: number;
+  };
   windage: {
     /** Area facing the wind from ahead and from abeam, m². */
     frontalArea: number;

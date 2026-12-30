@@ -187,6 +187,7 @@ export const catalac8m: BoatSpec = {
   },
   rig,
   sails: { main, jib, staysail },
+  anchorBridle: { leg: 4.5 }, // ESTIMATE: about one and a half times the hull spacing
   windage: {
     frontalArea: 5.5, // ESTIMATE: tall cabin front, raised shelter and the bridgedeck front
     sideArea: 11, // ESTIMATE

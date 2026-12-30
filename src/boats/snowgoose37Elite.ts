@@ -191,6 +191,7 @@ export const snowgoose37Elite: BoatSpec = {
   },
   rig,
   sails: { main, jib, staysail },
+  anchorBridle: { leg: 5 }, // ESTIMATE: about one and a half times the hull spacing
   windage: {
     frontalArea: 7, // ESTIMATE: tall bridgedeck front and coachroof; owners note lots of windage. Rig drag is in the sails' cd0
     sideArea: 18, // ESTIMATE

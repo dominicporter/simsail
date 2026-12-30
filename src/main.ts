@@ -1,7 +1,7 @@
 import {
-  bowPosition,
   dragAnchor,
   holdingPower,
+  hookPosition,
   MAX_ANCHOR_DEPTH,
   MAX_ANCHORING_SPEED,
   MAX_RODE,
@@ -270,7 +270,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-pilot-adjust]').forEach((but
 let anchor: Anchor | null = null;
 let dragging = false;
 const rode = new AnchorRode(spec);
-view.scene.add(rode.line);
+view.scene.add(rode.root);
 const RODE_RATE = 2; // m per second while the windlass key is held
 
 function toggleAnchor(): void {
@@ -280,7 +280,7 @@ function toggleAnchor(): void {
     hud.notify('Anchor up');
     return;
   }
-  const bow = bowPosition(spec, state);
+  const bow = hookPosition(spec, state);
   const depth = -seabed.heightAt(bow.east, bow.north);
   const speed = Math.hypot(state.u, state.v);
   if (!Number.isFinite(depth) || depth < spec.draft) return hud.notify('Too shallow to anchor here');

@@ -101,7 +101,12 @@ can be tested and run headless.
   until the boat drifts back, then pulls harder and harder as it lifts and
   comes taut. Pulling at the bow while the wind and water act nearer the
   middle swings her head to wind, and round with any wind shift. Pulled
-  harder than it holds, the anchor drags.
+  harder than it holds, the anchor drags. All three boats lie to a bridle:
+  a leg from each bow to a hook on the chain ahead of the boat. With both
+  legs taut the chain pulls from the hook, well forward, which holds her
+  steadier head to wind than a single line would; if she sheers far enough
+  for the chain to come from outside the legs, one goes slack and the other
+  pulls from its bow.
 - **Keels, rudders and hulls** (`foil.ts`): finite-wing lift with stall,
   flat-plate behaviour beyond it. Leeway emerges from the balance between
   sail side force and appendage lift.

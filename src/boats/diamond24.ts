@@ -176,6 +176,7 @@ export const diamond24: BoatSpec = {
   },
   rig,
   sails: { main, jib, staysail },
+  anchorBridle: { leg: 3.5 }, // ESTIMATE: about one and a half times the hull spacing
   windage: {
     frontalArea: 4.0, // ESTIMATE: full-width cabin front and the two hulls
     sideArea: 9, // ESTIMATE
