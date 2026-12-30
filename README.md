@@ -40,7 +40,7 @@ cardinal buoy off Leith.
 | Z / X | Put in / shake out a reef in the main (two reefs on Tahnee, four on Janus) |
 | J | Roll the genoa fully away or out |
 | F / G | Hold to roll the genoa in / out partway |
-| Y | Hoist or lower the staysail (it starts down) |
+| Y | Hoist or lower the staysail, or roll it out or in if it furls (it starts down) |
 | B | Hold to back the genoa: it stays on its side as the bow comes through the wind. Janus's staysail is held back with it; Tahnee's self-tacks |
 | T | Show or hide the track line |
 | N | Show or hide the chart plotter |
@@ -87,10 +87,13 @@ can be tested and run headless.
   how far the sail may swing out, so easing too far makes it luff and
   over-trimming stalls it. Hoisting, reefing and furling take a few seconds,
   and shrink the sail and lower its centre of effort. When running, the main
-  blankets part of the genoa. Both boats are cutters with a hank-on staysail
-  on an inner forestay: it sits in the genoa's wind shadow, so it adds most
-  with the genoa rolled away. Tahnee's self-tacks on a block just forward of
-  the mast; Janus's has a sheet each side led back to a winch on the cabin roof.
+  blankets part of the genoa. All three boats are cutters with a staysail on
+  an inner forestay: it sits in the genoa's wind shadow, so it adds most with
+  the genoa rolled away. Tahnee's and Janus's are hank-on: Tahnee's self-tacks
+  on a block just forward of the mast, and Janus's has a sheet each side led
+  back to a winch on the cabin roof. Twin Wakes's is a roller-furling staysail
+  tacked on the foredeck just forward of the cabin windows, sheeted to the
+  cabin-roof winches.
 - **Keels, rudders and hulls** (`foil.ts`): finite-wing lift with stall,
   flat-plate behaviour beyond it. Leeway emerges from the balance between
   sail side force and appendage lift.
@@ -144,7 +147,7 @@ boat with skegs. `src/boats/catalac8m.test.ts` checks she sits between Janus and
 Tahnee for speed.
 
 The keyboard Controls panel folds away with the chevron by its heading, and
-stays folded next time. Boats without a staysail don't show its controls.
+stays folded next time.
 
 Reference photos and pages go in `reference/`, which is not committed because
 they are not ours to publish.

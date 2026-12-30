@@ -83,6 +83,8 @@ export interface StaysailGeometry {
   clewHeight: number;
   /** Foot length, m. */
   foot: number;
+  /** On a roller furler: it rolls in and out round the stay instead of being hoisted and lowered. */
+  furling?: boolean;
   /**
    * Self-tacking: one sheet to a block sliding on a short track across the
    * centreline, so it tacks itself and cannot be backed. Otherwise a sheet each

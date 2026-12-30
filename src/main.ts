@@ -162,6 +162,8 @@ loadFeatures(`${coastUrl}-features.json`)
   })
   .catch((error: unknown) => console.error(error));
 const hud = new Hud(document.getElementById('hud')!);
+hud.staysailFurls = spec.rig.staysail?.furling === true;
+if (hud.staysailFurls) document.querySelector('[data-key="KeyY"]')!.textContent = 'Staysail in / out';
 const keys = new Keyboard();
 setUpTouchControls(keys);
 

@@ -1,4 +1,4 @@
-import { appendage, type BoatSpec, type RigGeometry } from '../physics/boatSpec';
+import { appendage, staysailShape, type BoatSpec, type RigGeometry } from '../physics/boatSpec';
 import type { FoilSection } from '../physics/foil';
 import type { SailSpec } from '../physics/sail';
 import { DEG } from '../physics/units';
@@ -10,7 +10,7 @@ import type { BoatAppearance } from './appearance';
  * Wakes. About 600 Catalacs of all sizes were built; the 8M was the most popular.
  * Chined vee-bottomed hulls with flat topsides, a bridgedeck running nearly the
  * whole length, a long low cabin with a raised shelter over the companionway,
- * and a masthead sloop rig.
+ * and a masthead rig; Twin Wakes also has a roller-reefing staysail.
  *
  * Every value is tagged with where it came from:
  *   SPEC     – published figures: CatamaranSite's 8M/9M performance page (LOA
@@ -20,6 +20,7 @@ import type { BoatAppearance } from './appearance';
  *              draught 2' 4", 3,000 kg, 386 sq ft main and genoa).
  *   PHOTO    – measured off the Yachtsnet archive photos and the builder's
  *              brochure photo, scaled by LOA.
+ *   OWNER    – from the owner, who knows the boat.
  *   ESTIMATE – a reasoned guess for a boat of this type.
  *   TUNING   – a modelling parameter with no direct measurement; there are no
  *              owner reports to calibrate against, so these follow Tahnee's.
@@ -46,6 +47,20 @@ const rig: RigGeometry = {
   chainplateAcross: 2.0, // SPEC: outer edge of the hulls
   // PHOTO: backstays from the masthead to the stern quarters.
   backstay: { x: -LOA / 2 + 0.1, across: 1.95, height: 0.7 },
+  // OWNER: a roller-reefing staysail on an inner forestay, tacked just forward of the cabin's front windows.
+  staysail: {
+    tack: { x: 2.3, height: 1.2, pendant: 0.4 }, // ESTIMATE: furler drum on a pendant so the foot clears the cabin front
+    headHeight: 9.0, // ESTIMATE: about three quarters of the way up the foretriangle
+    clewHeight: 2.0, // ESTIMATE: clears the cabin roof
+    foot: 1.3, // ESTIMATE: the clew stays forward of the mast
+    furling: true,
+    // ESTIMATE: a sheet each side to a fairlead and winch on the cabin roof, as on Janus.
+    sheeting: {
+      selfTacking: false,
+      fairlead: { x: 0.3, across: 1.3, height: 1.56 },
+      winch: { x: -1.0, across: 1.2, height: 1.51 },
+    },
+  },
 };
 
 const sailSection: FoilSection = {
@@ -81,6 +96,15 @@ const jib: SailSpec = {
   reefs: [], // roller furled
   minSheetAngle: 18 * DEG, // ESTIMATE: sheeted to the side decks outside the cabin
   maxSheetAngle: 80 * DEG, // ESTIMATE
+  section: sailSection,
+};
+
+const staysail: SailSpec = {
+  name: 'Staysail',
+  ...staysailShape(rig, rig.staysail!), // ESTIMATE: about 4.5 m²
+  reefs: [], // roller reefing
+  minSheetAngle: 20 * DEG, // ESTIMATE: fairleads out on the cabin roof
+  maxSheetAngle: 70 * DEG, // ESTIMATE
   section: sailSection,
 };
 
@@ -162,7 +186,7 @@ export const catalac8m: BoatSpec = {
     flowStraightening: 0.5, // ESTIMATE: the skegs ahead straighten the flow
   },
   rig,
-  sails: { main, jib },
+  sails: { main, jib, staysail },
   windage: {
     frontalArea: 5.5, // ESTIMATE: tall cabin front, raised shelter and the bridgedeck front
     sideArea: 11, // ESTIMATE

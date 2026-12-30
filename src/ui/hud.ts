@@ -23,6 +23,9 @@ export class Hud {
   private readonly dialRudder: SVGElement;
   private readonly banner: HTMLElement;
 
+  /** Whether the boat's staysail is on a furler (rolled in and out rather than hoisted). */
+  staysailFurls = false;
+
   constructor(root: HTMLElement) {
     root.innerHTML = `
       <div class="panel instruments">
@@ -114,11 +117,12 @@ export class Hud {
     };
     const staysailTarget = controls.staysailHoist ?? 0;
     const staysailState = () => {
-      if (state.staysailHoist < 0.01 && staysailTarget === 0) return 'down';
-      if (state.staysailHoist < staysailTarget) return 'hoisting';
-      if (state.staysailHoist > staysailTarget) return 'lowering';
+      const furls = this.staysailFurls;
+      if (state.staysailHoist < 0.01 && staysailTarget === 0) return furls ? 'furled' : 'down';
+      if (state.staysailHoist < staysailTarget) return furls ? 'unrolling' : 'hoisting';
+      if (state.staysailHoist > staysailTarget) return furls ? 'rolling in' : 'lowering';
       if (t.staysail.luffing) return 'luffing';
-      return 'up';
+      return furls ? 'full' : 'up';
     };
     f.staysailState!.textContent = staysailState();
     f.staysailSheet!.textContent = state.staysailHoist > 0.01 ? `${Math.abs(deg(t.staysail.sheetAngle)).toFixed(0)}° out` : '–';

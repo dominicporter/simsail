@@ -18,7 +18,7 @@ export interface Controls {
   jibHoist: number;
   /** Number of reefs wanted in the main (0 = full sail). */
   mainReef: number;
-  /** Staysail hoist target (0 = down, the default) and sheet, for boats with one. */
+  /** Staysail target (0 = down or rolled away, the default; 1 = fully set) and sheet, for boats with one. */
   staysailHoist?: number;
   staysailSheet?: number;
   /**
@@ -55,7 +55,7 @@ export interface BoatState {
   mainReef: number;
   /** Side the genoa is on: +1 starboard, -1 port. */
   jibSide: number;
-  /** How far the staysail is hoisted, 0–1, and the side it is on. */
+  /** How far the staysail is hoisted or unrolled, 0–1, and the side it is on. */
   staysailHoist: number;
   staysailSide: number;
   capsized: boolean;
@@ -268,10 +268,11 @@ export function evaluate(spec: BoatSpec, state: BoatState, controls: Controls, w
         jibShape,
         controls.jibBacked ? state.jibSide : undefined,
       );
-  // A hank-on staysail slides down its stay. With the genoa out it sits in the genoa's
+  // A hank-on staysail slides down its stay; a furling one rolls up and loses shape. With the genoa out it sits in the genoa's
   // wind shadow and adds much less than its own area would suggest.
   const staysailSpec = spec.sails.staysail;
   const staysailBackable = spec.rig.staysail?.sheeting.selfTacking === false;
+  const staysailFurls = spec.rig.staysail?.furling === true;
   const staysail =
     state.capsized || !staysailSpec
       ? NO_SAIL_FORCE
@@ -282,14 +283,14 @@ export function evaluate(spec: BoatSpec, state: BoatState, controls: Controls, w
           air.awa,
           air.aws,
           heel,
-          1,
+          staysailFurls ? 1 - FURLED_SHAPE_LOSS * (1 - state.staysailHoist) : 1,
           controls.jibBacked && staysailBackable ? state.staysailSide : undefined,
         );
   const sails: [SailForce, SailSpec, number][] = [
     [main, spec.sails.main, mainHeight],
     [jib, spec.sails.jib, jibHeight],
   ];
-  if (staysailSpec) sails.push([staysail, staysailSpec, state.staysailHoist]);
+  if (staysailSpec) sails.push([staysail, staysailSpec, staysailFurls ? Math.sqrt(state.staysailHoist) : state.staysailHoist]);
   for (const [force, sail, height] of sails) {
     X += force.fx;
     Y += force.fy;
@@ -416,7 +417,9 @@ export function stepBoat(
   next.staysailHoist = moveTowards(
     state.staysailHoist,
     staysailTarget,
-    dt / (staysailTarget > state.staysailHoist ? HOIST_SECONDS / 2 : LOWER_SECONDS),
+    spec.rig.staysail?.furling
+      ? dt / FURL_SECONDS
+      : dt / (staysailTarget > state.staysailHoist ? HOIST_SECONDS / 2 : LOWER_SECONDS),
   );
   next.jibHoist = moveTowards(state.jibHoist, clamp(controls.jibHoist, 0, 1), dt / FURL_SECONDS);
   next.mainReef = moveTowards(

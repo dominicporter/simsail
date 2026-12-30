@@ -164,8 +164,8 @@ export class RigModel {
 }
 
 /**
- * Inner forestay with a hank-on staysail. Lowering it slides the head down the
- * stay into a bundle on the foredeck. Its sheets are drawn from the clew to the
+ * Inner forestay with a staysail. A hank-on one is lowered down the stay into a
+ * heap on the foredeck; a furling one rolls up round the stay. Its sheets are drawn from the clew to the
  * self-tacking block, or through a fairlead each side and back to the cockpit.
  */
 class StaysailModel {
@@ -215,10 +215,17 @@ class StaysailModel {
     frame.add(stay);
     if (t.pendant > 0) this.group.add(wire(new THREE.Vector3(0, t.height - t.pendant, -t.x), tack, materials.spar));
 
-    // Lowered: a heap of sail on deck at the foot of the stay.
-    this.bundle = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), materials.cover);
-    this.bundle.position.set(0, t.height - t.pendant, -t.x + 0.3);
-    this.group.add(this.bundle);
+    if (geometry.furling) {
+      // Rolled up round the stay.
+      this.bundle = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, stayLength * 0.96, 10), materials.cover);
+      this.bundle.position.y = stayLength / 2;
+      frame.add(this.bundle);
+    } else {
+      // Lowered: a heap of sail on deck at the foot of the stay.
+      this.bundle = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), materials.cover);
+      this.bundle.position.set(0, t.height - t.pendant, -t.x + 0.3);
+      this.group.add(this.bundle);
+    }
 
     if (sheeting.selfTacking) {
       const { block } = sheeting;
@@ -239,16 +246,24 @@ class StaysailModel {
     const up = Math.max(hoist, 0.01);
     this.sail.visible = hoist > 0.02;
     this.spin.rotation.y = rotationForClewAngle(this.axis, this.clew, clewAngle);
-    this.sail.scale.set(Math.sign(clewAngle) || 1, up, 1);
-    this.bundle.visible = hoist < 0.97;
-    const heap = Math.sqrt(1 - hoist);
-    this.bundle.scale.set(0.25 * heap + 0.01, 0.1 * heap + 0.01, 0.35 * heap + 0.01);
+    const furling = this.geometry.furling === true;
+    // Hoisting slides the head up the stay; unrolling draws the clew out from it.
+    this.sail.scale.set(Math.sign(clewAngle) || 1, furling ? 1 : up, furling ? up : 1);
+    const stowed = Math.sqrt(1 - hoist);
+    if (furling) {
+      const radius = 0.03 + 0.07 * stowed;
+      this.bundle.scale.set(radius, 1, radius);
+    } else {
+      this.bundle.visible = hoist < 0.97;
+      this.bundle.scale.set(0.25 * stowed + 0.01, 0.1 * stowed + 0.01, 0.35 * stowed + 0.01);
+    }
 
     // The clew in the rig's frame, following the spin and the hoist.
     this.spin.updateWorldMatrix(true, false);
     const local = this.clewMarker.position.clone();
     local.x *= Math.sign(clewAngle) || 1;
-    local.y *= up;
+    if (furling) local.z *= up;
+    else local.y *= up;
     const clew = this.group.worldToLocal(this.spin.localToWorld(local));
 
     const { sheeting } = this.geometry;
