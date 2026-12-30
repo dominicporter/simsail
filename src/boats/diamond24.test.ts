@@ -28,8 +28,8 @@ describe('Diamond 24 (Janus)', () => {
 });
 
 describe('fleet', () => {
-  it('has Tahnee and Janus, each with a unique id', () => {
-    expect(FLEET.map((boat) => boat.name)).toEqual(['Tahnee', 'Janus']);
+  it('has Tahnee, Janus and Twin Wakes, each with a unique id', () => {
+    expect(FLEET.map((boat) => boat.name)).toEqual(['Tahnee', 'Janus', 'Twin Wakes']);
     expect(new Set(FLEET.map((boat) => boat.id)).size).toBe(FLEET.length);
   });
 

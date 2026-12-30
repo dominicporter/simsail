@@ -1,5 +1,6 @@
 import type { BoatSpec } from '../physics/boatSpec';
 import type { BoatAppearance } from './appearance';
+import { catalac8m, catalac8mAppearance } from './catalac8m';
 import { diamond24, diamond24Appearance } from './diamond24';
 import { snowgoose37Elite, snowgoose37EliteAppearance } from './snowgoose37Elite';
 
@@ -15,6 +16,7 @@ export interface FleetBoat {
 export const FLEET: readonly FleetBoat[] = [
   { id: 'tahnee', name: 'Tahnee', design: 'Prout Snowgoose 37 Elite', spec: snowgoose37Elite, look: snowgoose37EliteAppearance },
   { id: 'janus', name: 'Janus', design: 'Diamond 24 (Ernie Diamond, 1975)', spec: diamond24, look: diamond24Appearance },
+  { id: 'twin-wakes', name: 'Twin Wakes', design: 'Catalac 8M (Tom Lack Catamarans)', spec: catalac8m, look: catalac8mAppearance },
 ];
 
 /** The boat with this id, or the first in the fleet if there is none. */
