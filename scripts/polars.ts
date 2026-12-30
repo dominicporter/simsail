@@ -3,13 +3,14 @@
  * wind angle and speed, with the sheets optimised. Use it to compare the
  * model against real-world speeds while tuning.
  *
- *   npm run polars
+ *   npm run polars            (the first boat in the fleet)
+ *   npm run polars -- janus   (a boat by id)
  */
-import { snowgoose37Elite } from '../src/boats/snowgoose37Elite';
+import { fleetBoat } from '../src/boats/fleet';
 import { optimiseTrim } from '../src/physics/steadyState';
 import { DEG, KNOT } from '../src/physics/units';
 
-const spec = snowgoose37Elite;
+const spec = fleetBoat(process.argv[2]).spec;
 const windSpeeds = [6, 10, 14, 20];
 const angles = [40, 50, 60, 75, 90, 110, 135, 150, 165, 180];
 

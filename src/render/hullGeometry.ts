@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { BoatAppearance } from '../boats/appearance';
+import type { BoatAppearance, SheerStripe } from '../boats/appearance';
 
 /**
  * Geometry builders for the boat model. They return geometry in the boat's
@@ -26,15 +26,28 @@ function hullSection(a: BoatAppearance['hull'], loa: number, s: number): Section
   // s runs from 0 at the stern to 1 at the bow. Canoe sterns mirror the bow,
   // so plan and bottom depend only on how far the section is from the nearer end.
   const fromMiddle = Math.abs(2 * s - 1);
-  const plan = Math.cos((Math.PI / 2) * fromMiddle) ** 0.75;
+  const taper = Math.cos((Math.PI / 2) * fromMiddle) ** 0.75;
   const end = (fromMiddle + 1) / 2;
-  const bottom = end < 0.6 ? -a.maxDepth : -a.maxDepth + 0.9 * a.maxDepth * ((end - 0.6) / 0.4) ** 1.6;
+  const rise = end < 0.6 ? 0 : ((end - 0.6) / 0.4) ** 1.6;
+  const xTop = -loa / 2 + loa * s;
+  const sheer = a.sheerHeight.stern + (a.sheerHeight.bow - a.sheerHeight.stern) * s ** (a.sheerCurve ?? 2);
+  const transom = a.transom;
+  if (transom && s < 0.5) {
+    // Aft half with a transom: the hull stays wide and the bottom rises to the transom's lower edge.
+    return {
+      xBottom: xTop,
+      xTop,
+      bottom: -a.maxDepth + (a.maxDepth + transom.bottomHeight) * rise,
+      sheer,
+      halfWidth: a.deckHalfWidth * (transom.widthFraction + (1 - transom.widthFraction) * taper),
+    };
+  }
   return {
     xBottom: -a.forefootX + 2 * a.forefootX * s,
-    xTop: -loa / 2 + loa * s,
-    bottom,
-    sheer: a.sheerHeight.stern + (a.sheerHeight.bow - a.sheerHeight.stern) * s * s,
-    halfWidth: a.deckHalfWidth * Math.max(plan, 0),
+    xTop,
+    bottom: -a.maxDepth + 0.9 * a.maxDepth * rise,
+    sheer,
+    halfWidth: a.deckHalfWidth * Math.max(taper, 0),
   };
 }
 
@@ -77,6 +90,23 @@ export function hullGeometry(a: BoatAppearance['hull'], loa: number): THREE.Buff
     }
   }
 
+  if (a.transom) {
+    // Close the transom: a fan from the middle of its top edge, with its own
+    // vertices so the corner between topsides and transom stays sharp.
+    const sec = hullSection(a, loa, 0);
+    const first = positions.length / 3;
+    for (let k = 0; k < ring; k++) {
+      const side = k < PER_SIDE ? -1 : 1;
+      const p = sectionPoint(sec, Math.abs(k - PER_SIDE) / PER_SIDE, side);
+      positions.push(p.x, p.y, p.z);
+      uvs.push(0, heightToV(p.y));
+    }
+    const centre = positions.length / 3;
+    positions.push(0, sec.sheer, -sec.xTop);
+    uvs.push(0, heightToV(sec.sheer));
+    for (let k = 0; k < ring - 1; k++) indices.push(centre, first + k + 1, first + k);
+  }
+
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
@@ -106,13 +136,49 @@ export function hullDeckGeometry(a: BoatAppearance['hull'], loa: number): THREE.
   return geometry;
 }
 
+/**
+ * A painted band following the sheer on both faces of one hull, sitting just
+ * proud of the surface.
+ */
+export function sheerStripeGeometry(a: BoatAppearance['hull'], loa: number, stripe: SheerStripe): THREE.BufferGeometry {
+  const steps = 64;
+  const positions: number[] = [];
+  const indices: number[] = [];
+  // The point on a section at height y: invert the section's height profile.
+  const atHeight = (sec: Section, y: number, side: number) => {
+    const v = THREE.MathUtils.clamp((y - sec.bottom) / (sec.sheer - sec.bottom), 0, 1) ** (1 / 0.8);
+    const t = (2 * Math.acos(1 - v)) / Math.PI;
+    const p = sectionPoint(sec, t, side);
+    p.x += side * 0.004;
+    return p;
+  };
+  for (const side of [-1, 1]) {
+    const first = positions.length / 3;
+    for (let i = 0; i <= steps; i++) {
+      const sec = hullSection(a, loa, stripe.from + ((stripe.to - stripe.from) * i) / steps);
+      const top = atHeight(sec, sec.sheer - stripe.below, side);
+      const bottom = atHeight(sec, sec.sheer - stripe.below - stripe.depth, side);
+      positions.push(top.x, top.y, top.z, bottom.x, bottom.y, bottom.z);
+    }
+    for (let i = 0; i < steps; i++) {
+      const a0 = first + i * 2;
+      indices.push(a0, a0 + 1, a0 + 2, a0 + 1, a0 + 3, a0 + 2);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 /** Where the outer edge of the sheer is at fraction s from transom to bow, for rails and fittings. */
 export function sheerPoint(a: BoatAppearance['hull'], loa: number, s: number, side: number): THREE.Vector3 {
   return sectionPoint(hullSection(a, loa, s), 1, side);
 }
 
 /** The V-shaped central nacelle under the bridgedeck, with a raked front. */
-export function nacelleGeometry(n: BoatAppearance['nacelle'], topHeight: number): THREE.BufferGeometry {
+export function nacelleGeometry(n: NonNullable<BoatAppearance['nacelle']>, topHeight: number): THREE.BufferGeometry {
   const stations = 20;
   // Port top, port chine, keel, starboard chine, starboard top.
   const profile = [
@@ -187,7 +253,7 @@ export function coachroofGeometry(c: BoatAppearance['coachroof'], deckHeight: nu
   return geometry;
 }
 
-/** A vertical colour strip for the hull: antifouling, boot top, white topsides and a sheer stripe. */
+/** A vertical colour strip for the hull: antifouling, boot top, topsides and any bands at fixed heights. */
 export function hullColourTexture(colours: BoatAppearance['colours']): THREE.Texture {
   const height = 512;
   const canvas = document.createElement('canvas');
@@ -201,9 +267,9 @@ export function hullColourTexture(colours: BoatAppearance['colours']): THREE.Tex
     ctx.fillRect(0, rowFor(to), 4, rowFor(from) - rowFor(to));
   };
   band(HULL_TEXTURE_RANGE.min, HULL_TEXTURE_RANGE.max, colours.topsides);
-  band(HULL_TEXTURE_RANGE.min, 0.08, colours.antifouling);
-  band(0.08, 0.2, colours.bootTop);
-  band(0.86, 0.9, colours.bootTop);
+  band(HULL_TEXTURE_RANGE.min, colours.bootTopBand.from, colours.antifouling);
+  band(colours.bootTopBand.from, colours.bootTopBand.to, colours.bootTop);
+  for (const extra of colours.hullBands ?? []) band(extra.from, extra.to, extra.colour);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.magFilter = THREE.LinearFilter;

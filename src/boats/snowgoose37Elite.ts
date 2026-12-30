@@ -209,15 +209,26 @@ export const snowgoose37EliteAppearance: BoatAppearance = {
     forefootX: 4.5, // the canoe sterns mirror the bows (sail plan drawing)
   },
   keel: { frontX: 3.0, backX: -2.3, bottomDepth: 0.85, thickness: 0.16 },
+  deckHeight: 1.2,
   bridgedeck: { frontX: 4.3, backX: -1.65, undersideHeight: 0.65 },
   nacelle: { frontX: 2.8, backX: -3.2, bottomHeight: 0.3, halfWidth: 0.65 },
+  foredeckHatches: [
+    [3.4, -0.55],
+    [3.4, 0.55],
+    [2.9, 0],
+  ],
   coachroof: { frontX: 2.7, windscreenTopX: 1.9, backX: -1.65, roofHeight: 2.05, halfWidth: 1.6 },
   cockpitEnclosure: { windscreenTopX: -2.3, roofHeight: 2.5, halfWidth: 1.65, backX: -4.15 },
   cockpit: { backX: -5.0, soleHeight: 0.85 },
+  // Wheel on the starboard side just aft of the coachroof; standing behind it, eyes just under the hard top.
+  helm: { x: -2.25, across: 1.025, wheelHeight: 1.65, eyeX: -3.1, eyeHeight: 2.3 },
+  rudders: { mount: 'skeg', tillerLength: 0.55 },
   colours: {
     topsides: 0xf2f0ea,
     deck: 0xe6e0d0,
     bootTop: 0x14213d,
+    bootTopBand: { from: 0.08, to: 0.2 },
+    hullBands: [{ from: 0.86, to: 0.9, colour: 0x14213d }],
     antifouling: 0x1f2d4d,
     windowBand: 0x18222e,
     canvas: 0x1d3557,

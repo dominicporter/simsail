@@ -89,7 +89,7 @@ export class RigModel {
     // Shrouds from the hounds down to the chainplates on each hull, a little aft of the mast.
     const hounds = new THREE.Vector3(0, rig.deckHeight + rig.I, mastZ);
     for (const side of [-1, 1]) {
-      const chainplate = new THREE.Vector3((side * spec.hull.spacing) / 2, rig.deckHeight - 0.1, mastZ + 0.9);
+      const chainplate = new THREE.Vector3(side * (rig.chainplateAcross ?? spec.hull.spacing / 2), rig.chainplateHeight ?? rig.deckHeight - 0.1, mastZ + 0.9);
       this.group.add(wire(hounds, chainplate, materials.spar));
     }
 

@@ -57,6 +57,10 @@ export interface RigGeometry {
   jibTackHeight: number;
   /** Headsail clew height above the deck, m. */
   jibClewHeight: number;
+  /** Height of the shroud chainplates above the waterline, m; defaults to just below the deck at the mast. */
+  chainplateHeight?: number;
+  /** How far out from the centreline the chainplates are, m; defaults to the hull centrelines. */
+  chainplateAcross?: number;
 }
 
 export interface BoatSpec {

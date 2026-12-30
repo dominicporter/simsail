@@ -2,11 +2,12 @@
 
 A 3D sailing simulator in the browser, with physics driven by a real boat's
 specification, sailing in the **Firth of Forth** from just off Granton,
-Edinburgh. The first boat is **Tahnee**, a Prout Snowgoose 37 Elite cruising
-catamaran.
+Edinburgh. There are two boats: **Tahnee**, a Prout Snowgoose 37 Elite cruising
+catamaran, and **Janus**, a 1975 Diamond 24 catamaran with a blue hull and red
+stripe.
 
 Choose the boat with **Boat** at the top of the conditions panel, or
-`?boat=tahnee` in the URL. Changing boat restarts the sim with the new boat
+`?boat=tahnee` / `?boat=janus` in the URL. Changing boat restarts the sim with the new boat
 where the old one was, in the same wind, and the choice is remembered next time.
 
 ## Running it
@@ -15,7 +16,7 @@ where the old one was, in the same wind, and the choice is remembered next time.
 npm install
 npm run dev        # open http://localhost:5173
 npm test           # physics tests
-npm run polars     # print the boat's simulated polar table
+npm run polars     # print Tahnee's simulated polar table (npm run polars -- janus for Janus)
 npm run build      # type-check and production build
 npm run coast      # rebuild the coastline data (only needed to change the area)
 ```
@@ -119,6 +120,17 @@ to see the full table.
 
 The 3D model's shape comes from the same file (`snowgoose37EliteAppearance`),
 based on the sail plan and photos.
+
+`src/boats/diamond24.ts` (Janus) tags its values as **ADVERT** (her 2014
+Boatshed listing: 7.60 m LOA, 7.00 m LWL, 3.50 m beam, 0.60 m draft, 2,032 kg,
+cutter rig with a four-reef main, wheel steering, 8 hp outboard), **PLAN** (a
+plan-view drawing), **PHOTO** (the listing's photo), **ESTIMATE** or **TUNING**.
+No sail plan has turned up, so the rig dimensions are estimates.
+`src/boats/diamond24.test.ts` checks her speeds against the listing's 6 kn
+cruising and 10 kn top speed, and that she is slower than Tahnee.
+
+Reference photos and pages go in `reference/`, which is not committed because
+they are not ours to publish.
 
 ## View from the helm
 
