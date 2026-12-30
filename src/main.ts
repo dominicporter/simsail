@@ -295,15 +295,20 @@ function toggleAnchor(): void {
     hud.notify('Anchor up');
     return;
   }
+  hud.notify(letGo());
+}
+
+/** Let the anchor go where the boat is, if it can be. @returns what happened, to tell the user */
+function letGo(): string {
   const bow = hookPosition(spec, state);
   const depth = -seabed.heightAt(bow.east, bow.north);
   const speed = Math.hypot(state.u, state.v);
-  if (!Number.isFinite(depth) || depth < spec.draft) return hud.notify('Too shallow to anchor here');
-  if (depth > MAX_ANCHOR_DEPTH) return hud.notify(`Too deep to anchor: ${depth.toFixed(0)} m (the chain reaches ${MAX_ANCHOR_DEPTH} m)`);
-  if (speed > MAX_ANCHORING_SPEED) return hud.notify('Slow down to under 3 knots to let the anchor go');
+  if (!Number.isFinite(depth) || depth < spec.draft) return 'Too shallow to anchor here';
+  if (depth > MAX_ANCHOR_DEPTH) return `Too deep to anchor: ${depth.toFixed(0)} m (the chain reaches ${MAX_ANCHOR_DEPTH} m)`;
+  if (speed > MAX_ANCHORING_SPEED) return 'Slow down to under 3 knots to let the anchor go';
   anchor = { east: bow.east, north: bow.north, depth, rode: scopeFor(depth) };
   pilot.mode = 'off';
-  hud.notify(`Anchored in ${depth.toFixed(1)} m with ${anchor.rode} m of rode`);
+  return `Anchored in ${depth.toFixed(1)} m with ${anchor.rode} m of rode`;
 }
 
 // Waypoints: saved in the browser, starred on the chart, and a quick way to jump about.
@@ -325,17 +330,33 @@ function showWaypoints(): void {
   });
   waypointSelect.append(go, remove);
 }
+/** Arrive at a waypoint at rest: sails down, head to wind, and anchored if the depth allows. */
 function goTo(w: Waypoint): void {
   anchor = null;
   dragging = false;
   aground = false;
-  state = { ...state, east: w.east, north: w.north, u: 0, v: 0, r: 0, heelRate: 0 };
+  pilot.mode = 'off';
+  controls = { ...controls, rudder: 0, mainHoist: 0, jibHoist: 0, staysailHoist: 0, jibBacked: false };
+  state = {
+    ...state,
+    east: w.east,
+    north: w.north,
+    heading: wind.fromDirection,
+    u: 0,
+    v: 0,
+    r: 0,
+    heel: 0,
+    heelRate: 0,
+    mainHoist: 0,
+    jibHoist: 0,
+    staysailHoist: 0,
+  };
   trail.clear();
   chart.clearTrack();
   wake.clear();
   slick.clear();
   updateSea(true);
-  hud.notify(`At ${w.name}`);
+  hud.notify(`At ${w.name}. ${letGo()}`, 4);
 }
 function closeWaypointForm(): void {
   waypointForm.hidden = true;

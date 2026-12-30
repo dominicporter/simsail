@@ -28,7 +28,8 @@ cardinal buoy off Leith, or `?start=-10600,400,300` between the Forth bridges.
 **Waypoints**: *Add* in the settings panel saves where the boat is, under a
 name you type or the next number (WP 1, WP 2…). They are kept in the browser,
 starred on the chart plotter, and the *Go to…* list jumps the boat to any of
-them (or deletes one).
+them (or deletes one). She arrives head to wind with her sails down, and
+anchored unless the water there is too deep or too shallow.
 
 ## Controls
 
