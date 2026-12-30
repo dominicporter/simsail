@@ -261,6 +261,8 @@ function seaMark(region: Region, element: Element, tags: Record<string, string>)
     const group = number(light('group'));
     const period = number(light('period'));
     const height = number(light('height'));
+    const range = number(light('range'));
+    if (range) l.range = range;
     if (group) l.group = group;
     if (period) l.period = period;
     if (height) l.height = height;

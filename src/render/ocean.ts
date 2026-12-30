@@ -9,31 +9,40 @@ const vertexShader = /* glsl */ `
   uniform float uOmega[WAVE_COUNT];
   uniform float uPhase[WAVE_COUNT];
   uniform vec2 uDir[WAVE_COUNT];
+  uniform float uCell;
+  uniform float uEvenRadius;
   varying vec3 vWorld;
-  varying vec3 vNormal;
 
   void main() {
     vec4 world = modelMatrix * vec4(position, 1.0);
+    // Only move the surface for waves the grid can represent (several cells
+    // per wavelength), and only where the grid is still even; beyond that it
+    // coarsens towards the horizon. The fragment shader shades every wave.
     float height = 0.0;
-    vec2 slope = vec2(0.0);
+    float nearby = 1.0 - smoothstep(0.6 * uEvenRadius, 0.95 * uEvenRadius, length(world.xz - cameraPosition.xz));
     for (int i = 0; i < WAVE_COUNT; i++) {
+      float wavelength = 6.2831853 / uK[i];
+      float resolvable = smoothstep(2.5 * uCell, 4.0 * uCell, wavelength);
       float theta = uK[i] * dot(uDir[i], world.xz) - uOmega[i] * uTime + uPhase[i];
-      height += uAmp[i] * sin(theta);
-      slope += uAmp[i] * uK[i] * cos(theta) * uDir[i];
+      height += uAmp[i] * resolvable * sin(theta);
     }
-    // The grid coarsens with distance, so fade the waves out before they alias.
-    float waveFade = 1.0 - smoothstep(1200.0, 3000.0, length(world.xz - cameraPosition.xz));
-    world.y += height * waveFade;
-    slope *= waveFade;
-    vNormal = normalize(vec3(-slope.x, 1.0, -slope.y));
+    world.y += height * nearby;
     vWorld = world.xyz;
     gl_Position = projectionMatrix * viewMatrix * world;
   }
 `;
 
 const fragmentShader = /* glsl */ `
+  #define WAVE_COUNT ${PREPARED_WAVES.length}
   uniform float uTime;
+  uniform float uAmp[WAVE_COUNT];
+  uniform float uK[WAVE_COUNT];
+  uniform float uOmega[WAVE_COUNT];
+  uniform float uPhase[WAVE_COUNT];
+  uniform vec2 uDir[WAVE_COUNT];
   uniform vec3 uSunDirection;
+  uniform vec3 uSunColour;
+  uniform float uLight;
   uniform vec3 uDeepColour;
   uniform vec3 uSkyColour;
   uniform vec3 uFogColour;
@@ -45,7 +54,6 @@ const fragmentShader = /* glsl */ `
   uniform vec2 uSlickCentre;
   uniform float uSlickSize;
   varying vec3 vWorld;
-  varying vec3 vNormal;
 
   float hash(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
@@ -72,7 +80,18 @@ const fragmentShader = /* glsl */ `
   }
 
   void main() {
-    vec3 n = normalize(vNormal);
+    // Wave normal per pixel. Each wave fades once a pixel covers more than a
+    // quarter of its wavelength, so distant water doesn't alias into moiré.
+    vec2 footprint2 = fwidth(vWorld.xz);
+    float footprint = max(footprint2.x, footprint2.y);
+    vec2 slope = vec2(0.0);
+    for (int i = 0; i < WAVE_COUNT; i++) {
+      float wavelength = 6.2831853 / uK[i];
+      float visible = 1.0 - smoothstep(0.12 * wavelength, 0.3 * wavelength, footprint);
+      float theta = uK[i] * dot(uDir[i], vWorld.xz) - uOmega[i] * uTime + uPhase[i];
+      slope += visible * uAmp[i] * uK[i] * cos(theta) * uDir[i];
+    }
+    vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
 
     // Small ripples everywhere, so the sun reflects as glitter rather than smooth streaks.
     vec2 rippleUv = vWorld.xz * 1.7 + vec2(uTime * 0.6, uTime * 0.45);
@@ -124,15 +143,15 @@ const fragmentShader = /* glsl */ `
 
     vec3 reflected = reflect(-view, n);
     float sparkle = pow(max(dot(reflected, uSunDirection), 0.0), 600.0);
-    colour += sparkle * vec3(1.0, 0.95, 0.85) * 0.9;
+    colour += sparkle * uSunColour;
 
     // The slick reflects the sky more evenly, so it reads as a paler band.
-    colour = mix(colour, vec3(0.32, 0.52, 0.62), slick * 0.28);
+    colour = mix(colour, vec3(0.32, 0.52, 0.62) * uLight, slick * 0.28);
 
     // Aerated water under the foam is paler and greener; then the foam itself.
-    colour = mix(colour, vec3(0.28, 0.55, 0.6), clamp(churn * 0.6, 0.0, 0.45));
+    colour = mix(colour, vec3(0.28, 0.55, 0.6) * uLight, clamp(churn * 0.6, 0.0, 0.45));
     float lit = 0.75 + 0.25 * max(dot(n, uSunDirection), 0.0);
-    colour = mix(colour, vec3(0.93, 0.96, 0.98) * lit, foam * 0.92);
+    colour = mix(colour, vec3(0.93, 0.96, 0.98) * lit * uLight, foam * 0.92);
 
     float distance = length(cameraPosition - vWorld);
     float fog = 1.0 - exp(-pow(uFogDensity * distance, 2.0));
@@ -194,6 +213,10 @@ export class Ocean {
         uPhase: { value: PREPARED_WAVES.map((w) => w.phase) },
         uDir: { value: PREPARED_WAVES.map((w) => new THREE.Vector2(w.dx, w.dz)) },
         uSunDirection: { value: sunDirection.clone().normalize() },
+        uSunColour: { value: new THREE.Color(0.9, 0.855, 0.765) },
+        uLight: { value: 1 },
+        uCell: { value: size / segments },
+        uEvenRadius: { value: size / 3 },
         uDeepColour: { value: new THREE.Color(0x0b3a52) },
         uSkyColour: { value: new THREE.Color(0x9ec4dc) },
         uFogColour: { value: fogColour },
@@ -217,6 +240,16 @@ export class Ocean {
     u.uWakeMap!.value = map;
     u.uWakeCentre!.value = centre;
     u.uWakeSize!.value = size;
+  }
+
+  /** Light from the sun or moon: its direction and glitter colour, the water's colours, and how bright foam looks. */
+  setLighting(look: { direction: THREE.Vector3; glitter: THREE.Color; deep: THREE.Color; reflection: THREE.Color; level: number }): void {
+    const u = this.material.uniforms;
+    u.uSunDirection!.value.copy(look.direction).normalize();
+    u.uSunColour!.value.copy(look.glitter);
+    u.uDeepColour!.value.copy(look.deep);
+    u.uSkyColour!.value.copy(look.reflection);
+    u.uLight!.value = look.level;
   }
 
   /** Use a slick map (a WakeField drawn with the slick shader) to mark the boat's track. */

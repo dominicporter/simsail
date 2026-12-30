@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import type { SeaMark } from '../world/features';
 import { isLit, lightPhase, rhythm, type Rhythm } from '../world/lightRhythm';
+import { lightSprite, setSpriteNight } from './glow';
 import { sampleWaves } from './waves';
+
+const NAUTICAL_MILE = 1852;
 
 /**
  * Buoys, beacons and lights drawn to IALA buoyage (region A, as in the UK),
@@ -248,30 +251,28 @@ function buildLightStructure(mark: SeaMark, group: THREE.Group): number {
   return height;
 }
 
-let glowTexture: THREE.Texture | undefined;
-
-function glow(): THREE.Texture {
-  if (glowTexture) return glowTexture;
-  const size = 64;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  gradient.addColorStop(0, 'rgba(255,255,255,1)');
-  gradient.addColorStop(0.25, 'rgba(255,255,255,0.8)');
-  gradient.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, size, size);
-  glowTexture = new THREE.CanvasTexture(canvas);
-  return glowTexture;
-}
-
 interface Placed {
   object: THREE.Group;
   floats: boolean;
   x: number;
   z: number;
-  light?: { sprite: THREE.Sprite; rhythm: Rhythm; offset: number };
+  light?: {
+    sprite: THREE.Sprite;
+    rhythm: Rhythm;
+    offset: number;
+    /** Sizes by day (metres) and by night (fraction of the view). */
+    daySize: number;
+    nightSize: number;
+    /** How far it can be seen at night, m. */
+    range: number;
+  };
+}
+
+/** Typical nominal ranges where the data has none, nautical miles. */
+function defaultRange(mark: SeaMark): number {
+  if (mark.type === 'light_major') return 15;
+  if (mark.type === 'light_minor') return 5;
+  return 3;
 }
 
 
@@ -294,34 +295,53 @@ export class SeaMarks {
       object.position.set(x, 0, z);
       const placed: Placed = { object, floats, x, z };
       if (mark.light) {
-        const sprite = new THREE.Sprite(
-          new THREE.SpriteMaterial({
-            map: glow(),
-            color: LIGHT[mark.light.colour] ?? LIGHT.white,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-            transparent: true,
-          }),
-        );
-        const size = isLightOnly && (mark.light.height ?? 0) >= 10 ? 4 : 2;
-        sprite.scale.setScalar(size);
+        const sprite = lightSprite(LIGHT[mark.light.colour] ?? 0xfff4d6);
+        const major = isLightOnly && (mark.light.height ?? 0) >= 10;
+        const daySize = major ? 4 : 2;
+        sprite.scale.setScalar(daySize);
         sprite.position.y = lampHeight;
         object.add(sprite);
-        placed.light = { sprite, rhythm: rhythm(mark.light), offset: lightPhase(mark.east, mark.north) };
+        placed.light = {
+          sprite,
+          rhythm: rhythm(mark.light),
+          offset: lightPhase(mark.east, mark.north),
+          daySize,
+          nightSize: major ? 0.06 : 0.035,
+          range: (mark.light.range ?? defaultRange(mark)) * NAUTICAL_MILE,
+        };
       }
       this.root.add(object);
       this.placed.push(placed);
     }
   }
 
-  update(time: number): void {
+  private night = false;
+
+  setNight(night: boolean): void {
+    this.night = night;
+    for (const p of this.placed) {
+      if (p.light) setSpriteNight(p.light.sprite, night, p.light.daySize, p.light.nightSize);
+    }
+  }
+
+  update(time: number, camera: THREE.Vector3): void {
     for (const p of this.placed) {
       if (p.floats) {
         const waves = sampleWaves(p.x, p.z, time);
         p.object.position.y = waves.height;
         p.object.rotation.set(Math.atan(waves.slopeZ) * 0.7, 0, -Math.atan(waves.slopeX) * 0.7);
       }
-      if (p.light) p.light.sprite.visible = isLit(p.light.rhythm, time + p.light.offset);
+      if (p.light) {
+        const lit = isLit(p.light.rhythm, time + p.light.offset);
+        let strength = 1;
+        if (this.night) {
+          // Fades out towards the light's charted range.
+          const distance = Math.hypot(camera.x - p.x, camera.z - p.z);
+          strength = 1 - THREE.MathUtils.smoothstep(distance, 0.7 * p.light.range, p.light.range);
+        }
+        p.light.sprite.visible = lit && strength > 0;
+        p.light.sprite.material.opacity = strength;
+      }
     }
   }
 }

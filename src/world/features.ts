@@ -29,6 +29,8 @@ export interface Light {
   period?: number;
   /** Height of the light above sea level, m. */
   height?: number;
+  /** Nominal range, nautical miles. */
+  range?: number;
 }
 
 export interface SeaMark {

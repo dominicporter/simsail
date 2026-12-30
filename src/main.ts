@@ -10,6 +10,7 @@ import { Trail } from './render/trail';
 import { WakeField, catamaranSlick, catamaranWakeEmitters } from './render/wake';
 import { buildHarbourStructures } from './render/harbour';
 import { buildLand } from './render/land';
+import { NavigationLights } from './render/navigationLights';
 import { SeaMarks } from './render/seaMarks';
 import { loadFeatures, Obstacles } from './world/features';
 import { formatLatLon, toLatLon } from './world/geo';
@@ -71,6 +72,18 @@ const seabed: Seabed = {
   heightAt: (east, north) => Math.max(terrain?.heightAt(east, north) ?? -Infinity, obstacles?.heightAt(east, north) ?? -Infinity),
 };
 const chart = new ChartPlotter(document.getElementById('chart')!);
+const navigationLights = new NavigationLights(boat.root, spec);
+let night = false;
+const nightButton = document.getElementById('night') as HTMLButtonElement;
+function setNight(value: boolean): void {
+  night = value;
+  view.setNight(night);
+  seaMarks?.setNight(night);
+  navigationLights.setOn(night);
+  nightButton.textContent = night ? 'Day' : 'Night';
+  document.body.classList.toggle('night', night);
+}
+nightButton.addEventListener('click', () => setNight(!night));
 const coastUrl = new URL('coast/forth', document.baseURI).href;
 loadTerrain(coastUrl)
   .then((loaded) => {
@@ -86,6 +99,7 @@ loadFeatures(`${coastUrl}-features.json`)
     chart.setFeatures(features);
     view.scene.add(buildHarbourStructures(features.structures));
     seaMarks = new SeaMarks(features.marks);
+    seaMarks.setNight(night);
     view.scene.add(seaMarks.root);
   })
   .catch((error: unknown) => console.error(error));
@@ -146,6 +160,7 @@ function handleInput(dt: number): void {
   if (keys.wasPressed('KeyR')) reset();
   if (keys.wasPressed('KeyT')) trail.line.visible = !trail.line.visible;
   if (keys.wasPressed('KeyN')) chart.toggleVisible();
+  if (keys.wasPressed('KeyL')) setNight(!night);
   if (keys.wasPressed('KeyO')) chart.toggleOrientation();
   if (keys.wasPressed('Minus', 'NumpadSubtract')) chart.zoom(1);
   if (keys.wasPressed('Equal', 'NumpadAdd')) chart.zoom(-1);
@@ -214,7 +229,8 @@ function frame(timestamp: number): void {
   }
 
   boat.update(state, telemetry, state.time);
-  seaMarks?.update(state.time);
+  seaMarks?.update(state.time, view.camera.position);
+  navigationLights.update(view.camera.position);
   chart.update(state, frameDt);
   trail.add(state.east, -state.north);
   if (!state.capsized) {

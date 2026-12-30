@@ -3,6 +3,75 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { Ocean } from './ocean';
 
+interface Look {
+  fog: number;
+  sky: number;
+  ground: number;
+  ambient: number;
+  light: number;
+  lightIntensity: number;
+  glitter: number;
+  deep: number;
+  reflection: number;
+  /** How much the foam and wake catch the light, 0–1. */
+  level: number;
+  background?: number;
+}
+
+const DAY: Look = {
+  fog: 0xb8cfdd,
+  sky: 0xcfe6ff,
+  ground: 0x2a4a5a,
+  ambient: 1.6,
+  light: 0xfff2dd,
+  lightIntensity: 3.2,
+  glitter: 0xe6dac3,
+  deep: 0x0b3a52,
+  reflection: 0x9ec4dc,
+  level: 1,
+};
+
+const NIGHT: Look = {
+  fog: 0x0b1424,
+  sky: 0x4a5f88,
+  ground: 0x05080d,
+  ambient: 0.35,
+  light: 0xbfd0ff,
+  lightIntensity: 0.45,
+  glitter: 0x8c96ad,
+  deep: 0x01060c,
+  reflection: 0x1a2840,
+  level: 0.18,
+  background: 0x050a16,
+};
+
+/** A moon 25° up in the south-east. */
+const MOON_DIRECTION = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(65), THREE.MathUtils.degToRad(140));
+
+/** A few thousand stars above the horizon, as fixed-size points on a far sphere. */
+function makeStars(): THREE.Points {
+  const count = 3000;
+  const positions = new Float32Array(count * 3);
+  const radius = 45000;
+  let seed = 1;
+  const random = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  for (let k = 0; k < count; k++) {
+    // Uniform over the upper hemisphere, just above the horizon upwards.
+    const y = 0.02 + 0.98 * random();
+    const angle = 2 * Math.PI * random();
+    const r = Math.sqrt(1 - y * y);
+    positions.set([radius * r * Math.cos(angle), radius * y, radius * r * Math.sin(angle)], k * 3);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const stars = new THREE.Points(geometry, new THREE.PointsMaterial({ color: 0xdfe8ff, size: 1.6, sizeAttenuation: false, fog: false }));
+  stars.frustumCulled = false;
+  return stars;
+}
+
 /** Haze: exp(−(density·distance)²) of the view gets through, about 30 km visibility. */
 const FOG_DENSITY = 0.00006;
 
@@ -15,6 +84,12 @@ export class SceneView {
   private readonly ocean: Ocean;
   private readonly sky: Sky;
   private readonly sun: THREE.DirectionalLight;
+  private readonly ambient: THREE.HemisphereLight;
+  private readonly stars: THREE.Points;
+  private readonly fogColour: THREE.Color;
+  private readonly sunDirection: THREE.Vector3;
+  /** Direction to the sun by day, the moon by night. */
+  private readonly lightDirection = new THREE.Vector3();
   private readonly lastTarget = new THREE.Vector3();
 
   constructor(container: HTMLElement) {
@@ -40,7 +115,10 @@ export class SceneView {
     this.controls.target.set(0, 3, 0);
 
     const sunDirection = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(62), THREE.MathUtils.degToRad(200));
-    const fogColour = new THREE.Color(0xb8cfdd);
+    this.sunDirection = sunDirection.clone();
+    this.lightDirection.copy(sunDirection);
+    const fogColour = new THREE.Color(DAY.fog);
+    this.fogColour = fogColour;
 
     this.sky = new Sky();
     // Inside the far plane but beyond the most distant land, so it never hides it.
@@ -56,7 +134,11 @@ export class SceneView {
     this.ocean = new Ocean(sunDirection, fogColour, FOG_DENSITY);
     this.scene.add(this.ocean.mesh);
 
-    this.scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x2a4a5a, 1.6));
+    this.ambient = new THREE.HemisphereLight(DAY.sky, DAY.ground, DAY.ambient);
+    this.scene.add(this.ambient);
+    this.stars = makeStars();
+    this.stars.visible = false;
+    this.scene.add(this.stars);
     this.sun = new THREE.DirectionalLight(0xfff2dd, 3.2);
     this.sun.position.copy(sunDirection).multiplyScalar(60);
     this.sun.castShadow = true;
@@ -89,7 +171,35 @@ export class SceneView {
     this.lastTarget.copy(target);
 
     this.sun.target.position.copy(target);
-    this.sun.position.copy(target).add(this.sky.material.uniforms.sunPosition!.value.clone().multiplyScalar(60));
+    this.sun.position.copy(target).addScaledVector(this.lightDirection, 60);
+  }
+
+  /** Day, or a clear moonlit night. */
+  setNight(night: boolean): void {
+    const look = night ? NIGHT : DAY;
+    this.sky.visible = !night;
+    this.stars.visible = night;
+    this.scene.background = night ? new THREE.Color(NIGHT.background) : null;
+    this.lightDirection.copy(night ? MOON_DIRECTION : this.sunDirection);
+    this.fogColour.set(look.fog);
+    (this.scene.fog as THREE.FogExp2).color.set(look.fog);
+    this.ambient.color.set(look.sky);
+    this.ambient.groundColor.set(look.ground);
+    this.ambient.intensity = look.ambient;
+    this.sun.color.set(look.light);
+    this.sun.intensity = look.lightIntensity;
+    this.ocean.setLighting({
+      direction: this.lightDirection,
+      glitter: new THREE.Color(look.glitter),
+      deep: new THREE.Color(look.deep),
+      reflection: new THREE.Color(look.reflection),
+      level: look.level,
+    });
+  }
+
+  /** Point the stars at the camera so they always sit on the far sky. */
+  private placeStars(): void {
+    this.stars.position.copy(this.camera.position);
   }
 
   setWake(map: THREE.Texture, centre: THREE.Vector2, size: number): void {
@@ -104,6 +214,7 @@ export class SceneView {
     this.controls.update();
     this.ocean.update(time, this.camera.position);
     this.sky.position.copy(this.camera.position);
+    this.placeStars();
     this.renderer.render(this.scene, this.camera);
   }
 }

@@ -38,6 +38,7 @@ cardinal buoy off Leith.
 | N | Show or hide the chart plotter |
 | − / + | Chart range out / in (⅛ to 8 nautical miles) |
 | O | Chart north-up or course-up |
+| L | Day or night (also the Night button) |
 | P / R | Pause / reset |
 | Mouse | Drag to orbit, scroll to zoom |
 
@@ -102,6 +103,15 @@ to see the full table.
 The 3D model's shape comes from the same file (`snowgoose37EliteAppearance`),
 based on the sail plan and photos.
 
+## Night
+
+Night mode (L) swaps the sun for a moon in the south-east, with stars and a
+dark sea. Buoy, beacon and harbour lights show as points that stay the same
+size on screen and fade out towards their charted range (or a typical one
+where the data has none). The boat shows its navigation lights, red to port,
+green to starboard and white astern, each only from within its proper arc.
+The chart plotter dims, as real ones do at night.
+
 ## Chart plotter
 
 A chart centred on the boat, drawn from the same data as the 3D world: land,
@@ -157,5 +167,5 @@ derived files in `public/coast` (`forth.bin`, `forth.json` and
 - No pitch or heave, and waves don't affect the boat.
 - No traveller, outhaul, twist or other sail controls yet.
 - No tides, tidal streams or buildings, and depths are rough. The Forth bridges aren't drawn, though their lights are.
-- No night, so lights are only faintly visible.
+- Night is a single clear, moonlit sky: no dusk, dawn or cloud, and no shore or town lights.
 - Rocks and wrecks in the seamark data aren't drawn yet.
