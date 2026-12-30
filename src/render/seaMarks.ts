@@ -234,9 +234,10 @@ function buildTopmark(mark: SeaMark, top: number, group: THREE.Group): void {
   });
 }
 
-/** A lighthouse, or a light on a post, standing on whatever is below it. */
-function buildLightStructure(mark: SeaMark, group: THREE.Group): number {
+/** A lighthouse, or a light on a post, standing on whatever is below it; under a bridge, just the lamp. */
+function buildLightStructure(mark: SeaMark, group: THREE.Group, hangs: boolean): number {
   const height = mark.light?.height ?? (mark.type === 'light_major' ? 12 : 5);
+  if (hangs) return height;
   if (mark.structure === 'lighthouse' || (mark.type === 'light_major' && height >= 10)) {
     const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.6, height, 18), solid('white'));
     tower.position.y = height / 2;
@@ -280,13 +281,14 @@ export class SeaMarks {
   readonly root = new THREE.Group();
   private readonly placed: Placed[] = [];
 
-  constructor(marks: readonly SeaMark[]) {
+  /** @param hangsFrom whether a light at a point hangs from a structure above it, such as a bridge */
+  constructor(marks: readonly SeaMark[], hangsFrom: (east: number, north: number) => boolean = () => false) {
     for (const raw of marks) {
       const mark = withDefaults(raw);
       const object = new THREE.Group();
       const isLightOnly = mark.type.startsWith('light_');
       const floats = mark.type.startsWith('buoy_') || mark.type === 'mooring' || mark.type === 'light_float';
-      const bodyTop = isLightOnly ? buildLightStructure(mark, object) : buildBody(mark, object);
+      const bodyTop = isLightOnly ? buildLightStructure(mark, object, hangsFrom(mark.east, mark.north)) : buildBody(mark, object);
       // The lamp sits on top of the body, with any topmark raised above it.
       const lampHeight = bodyTop + 0.2;
       buildTopmark(mark, mark.light ? bodyTop + 0.4 : bodyTop, object);

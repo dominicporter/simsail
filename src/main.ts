@@ -8,11 +8,13 @@ import { BoatModel } from './render/boatModel';
 import { SceneView } from './render/scene';
 import { Trail } from './render/trail';
 import { WakeField, catamaranSlick, catamaranWakeEmitters } from './render/wake';
+import { ForthBridges } from './render/forthBridges';
 import { buildHarbourStructures } from './render/harbour';
 import { buildLand } from './render/land';
 import { NavigationLights } from './render/navigationLights';
 import { SeaMarks } from './render/seaMarks';
 import { loadFeatures, Obstacles } from './world/features';
+import { bridgeChartLines, bridgeObstacles, underBridge } from './world/forthBridges';
 import { formatLatLon, toLatLon } from './world/geo';
 import { applyGrounding, type Seabed } from './world/grounding';
 import { loadTerrain, type Terrain } from './world/terrain';
@@ -90,10 +92,19 @@ view.setSlick(slick.texture, slick.centre, slick.size);
 // until they load the boat sails in open sea.
 let terrain: Terrain | null = null;
 let obstacles: Obstacles | null = null;
+// The Forth bridges' piers and tower bases, drawn once the land has loaded.
+const bridgePiers = bridgeObstacles();
+const bridgeSupports = new Obstacles(bridgePiers);
 let seaMarks: SeaMarks | null = null;
+let bridges: ForthBridges | null = null;
 let aground = false;
 const seabed: Seabed = {
-  heightAt: (east, north) => Math.max(terrain?.heightAt(east, north) ?? -Infinity, obstacles?.heightAt(east, north) ?? -Infinity),
+  heightAt: (east, north) =>
+    Math.max(
+      terrain?.heightAt(east, north) ?? -Infinity,
+      obstacles?.heightAt(east, north) ?? -Infinity,
+      bridgeSupports.heightAt(east, north),
+    ),
 };
 const chart = new ChartPlotter(document.getElementById('chart')!);
 // On a phone the chart starts hidden to leave room for the view; the Chart button shows it.
@@ -105,6 +116,7 @@ function setNight(value: boolean): void {
   night = value;
   view.setNight(night);
   seaMarks?.setNight(night);
+  bridges?.setNight(night);
   navigationLights.setOn(night);
   nightButton.textContent = night ? 'Day' : 'Night';
   document.body.classList.toggle('night', night);
@@ -146,6 +158,9 @@ loadTerrain(coastUrl)
     updateSea(true);
     chart.setTerrain(loaded);
     view.scene.add(buildLand(loaded));
+    bridges = new ForthBridges((east, north) => loaded.heightAt(east, north));
+    bridges.setNight(night);
+    view.scene.add(bridges.root);
     const credit = `${loaded.meta.attribution} Not for navigation.`;
     document.getElementById('attribution')!.textContent = credit;
     document.getElementById('attribution-full')!.textContent = credit;
@@ -154,9 +169,9 @@ loadTerrain(coastUrl)
 loadFeatures(`${coastUrl}-features.json`)
   .then((features) => {
     obstacles = new Obstacles(features.structures);
-    chart.setFeatures(features);
+    chart.setFeatures({ ...features, structures: [...features.structures, ...bridgeChartLines(), ...bridgePiers] });
     view.scene.add(buildHarbourStructures(features.structures));
-    seaMarks = new SeaMarks(features.marks);
+    seaMarks = new SeaMarks(features.marks, underBridge);
     seaMarks.setNight(night);
     view.scene.add(seaMarks.root);
   })

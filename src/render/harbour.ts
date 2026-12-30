@@ -47,7 +47,7 @@ function lineGeometry(s: Structure): THREE.BufferGeometry | undefined {
   return mergeGeometries(parts.map((p) => stripToPositionNormal(p)));
 }
 
-function stripToPositionNormal(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+export function stripToPositionNormal(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
   const plain = geometry.index ? geometry.toNonIndexed() : geometry;
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', plain.attributes.position!);

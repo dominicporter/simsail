@@ -23,7 +23,7 @@ npm run coast      # rebuild the coastline data (only needed to change the area)
 
 Add `?start=east,north,heading` to the URL to start somewhere else, in metres
 east and north of the origin off Granton, e.g. `?start=5640,-600,270` next to a
-cardinal buoy off Leith.
+cardinal buoy off Leith, or `?start=-10600,400,300` between the Forth bridges.
 
 ## Controls
 
@@ -220,6 +220,11 @@ credits). The app loads those two files and makes no other requests.
   outlined or along their centre lines with typical widths and heights. They
   are cut out of the land grid (the coastline usually runs round them) and
   drawn as stone walls, and the boat stops against them.
+- **The Forth bridges**: the Forth Bridge, Forth Road Bridge and Queensferry
+  Crossing, placed from their piers, towers and abutments in OpenStreetMap
+  and modelled from their published dimensions (`src/world/forthBridges.ts`,
+  `src/render/forthBridges.ts`). The boat stops against the piers and tower
+  bases, and the navigation lights under the spans hang from the bridge.
 - **Buoys, beacons and lights**: the seamark tags that OpenSeaMap shows,
   drawn to IALA region A: lateral cans and cones, cardinal and other pillar
   buoys with their colour bands and topmarks, beacons, lighthouses and harbour
