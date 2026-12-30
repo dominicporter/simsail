@@ -238,7 +238,9 @@ credits). The app loads those two files and makes no other requests.
 - **Harbour walls**: OpenStreetMap breakwaters, piers, quays and groynes,
   outlined or along their centre lines with typical widths and heights. A
   breakwater mapped only as the path along its top (such as Granton's
-  Eastern Breakwater) is taken as a breakwater too. They
+  Eastern Breakwater) is taken as a breakwater too, and so is a pier mapped
+  only as a thin strip of land between two coastlines (such as the west
+  pier of Newhaven harbour) where it joins other harbour works. They
   are cut out of the land grid (the coastline usually runs round them) and
   drawn as stone walls, and the boat stops against them.
 - **Buildings**: OpenStreetMap footprints within 500 m of the shore (about

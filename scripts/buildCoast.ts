@@ -766,6 +766,88 @@ async function buildings(region: Region): Promise<Building[]> {
  * on the coarse grid they would bulk up into wide strips of land. Cut them
  * out of the land so the 3D structures stand on their own.
  */
+/**
+ * Piers and harbour walls that OSM maps only as a thin strip of land between
+ * two coastline ways, such as the west pier of Newhaven harbour, are far
+ * narrower than a grid cell and would vanish into the sea. Wherever the
+ * coastline has sea a little way off on both sides, it becomes a wall, unless
+ * a structure is mapped there already (which also skips the second side of a
+ * strip once the first has made a wall). Small islands, and strips away from
+ * any harbour (sand spits, river banks), are left alone.
+ */
+function thinCoastWalls(
+  region: Region,
+  ways: Way[],
+  existing: Structure[],
+  mask: Uint8Array,
+  west: number,
+  south: number,
+  cols: number,
+  rows: number,
+  cell: number,
+): Structure[] {
+  const STEP = 4;
+  /** Distances either side to look for sea, m: more than one, as a probe can land on the strip's other edge. */
+  const PROBES = [12, 16, 20];
+  const NEAR = 8;
+  const MIN_LENGTH = 24;
+  /** A wall joins the rest of a harbour: a thin strip far from any is a sand spit or river bank. */
+  const HARBOUR_REACH = 100;
+  const size = STRUCTURE_SIZES.breakwater;
+  // Pontoons float alongside walls rather than standing in for them.
+  const structures = existing.filter((s) => s.height >= 1);
+  const out: Structure[] = [];
+  const isSea = (e: number, n: number) => {
+    const i = Math.round((e - west) / cell);
+    const j = Math.round((n - south) / cell);
+    return i >= 0 && j >= 0 && i < cols && j < rows && mask[j * cols + i] === SEA;
+  };
+  const distance = (s: Structure, e: number, n: number) =>
+    s.area
+      ? insidePolygon(s.points, e, n)
+        ? 0
+        : distanceToLine([...s.points, s.points[0]!], e, n)
+      : Math.max(0, distanceToLine(s.points, e, n) - s.width / 2);
+  const nearStructure = (e: number, n: number) => structures.some((s) => distance(s, e, n) <= NEAR);
+  const inHarbour = ([e, n]: [number, number]) => existing.some((s) => distance(s, e, n) <= HARBOUR_REACH);
+  for (const way of ways) {
+    // A closed way is a whole island: a small one is a rock, not a wall.
+    const g = way.geometry;
+    if (g.length > 3 && g[0]!.lat === g.at(-1)!.lat && g[0]!.lon === g.at(-1)!.lon) continue;
+    const local = g.map((p) => toLocal(region.origin, p));
+    let run: [number, number][] = [];
+    const finish = () => {
+      const length = run.reduce((sum, p, k) => (k ? sum + Math.hypot(p[0] - run[k - 1]![0], p[1] - run[k - 1]![1]) : 0), 0);
+      if (length >= MIN_LENGTH && (inHarbour(run[0]!) || inHarbour(run.at(-1)!))) {
+        const wall: Structure = { kind: 'breakwater', area: false, points: run, height: size.height, width: size.width };
+        out.push(wall);
+        structures.push(wall);
+      }
+      run = [];
+    };
+    for (let k = 1; k < local.length; k++) {
+      const a = local[k - 1]!;
+      const b = local[k]!;
+      const length = Math.hypot(b.east - a.east, b.north - a.north);
+      if (!length) continue;
+      const ue = (b.east - a.east) / length;
+      const un = (b.north - a.north) / length;
+      const steps = Math.max(1, Math.round(length / STEP));
+      for (let t = k === 1 ? 0 : 1; t <= steps; t++) {
+        const e = a.east + ((b.east - a.east) * t) / steps;
+        const n = a.north + ((b.north - a.north) * t) / steps;
+        const seaOn = (side: number) => PROBES.some((d) => isSea(e - side * un * d, n + side * ue * d));
+        const thin = seaOn(1) && seaOn(-1) && !nearStructure(e, n);
+        if (thin) run.push([round(e), round(n)]);
+        else finish();
+      }
+    }
+    finish();
+  }
+  console.log(`thin strips of coast taken as walls: ${out.length}`);
+  return out;
+}
+
 function carveStructures(mask: Uint8Array, structures: Structure[], west: number, south: number, cols: number, rows: number, cell: number): void {
   for (const s of structures) {
     const margin = (s.area ? 0 : s.width / 2) + cell / 2;
@@ -808,6 +890,7 @@ async function build(region: Region): Promise<void> {
   const maskCols = cols * MASK_SUBDIVISION;
   const maskRows = rows * MASK_SUBDIVISION;
   const mask = seaMask(region, ways, maskWest, maskSouth, maskCols, maskRows, fine);
+  harbour.structures.push(...thinCoastWalls(region, ways, harbour.structures, mask, maskWest, maskSouth, maskCols, maskRows, fine));
   carveStructures(mask, harbour.structures, maskWest, maskSouth, maskCols, maskRows, fine);
   bathymetry.fillUnsurveyed((p) => {
     const { east, north } = toLocal(region.origin, p);
