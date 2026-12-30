@@ -11,6 +11,10 @@
  *   the coastline, with their height or number of storeys where tagged.
  * - Heights: AWS Terrain Tiles in Terrarium format (Mapzen; sources include
  *   SRTM, EU-DEM and GEBCO), zoom 12, about 21 m per pixel at 56°N.
+ * - Depths: EMODnet Bathymetry DTM (CC BY 4.0), 1/960° (about 115 m), from its
+ *   WCS as a GeoTIFF. Depths there are below chart datum (lowest astronomical
+ *   tide); with no tides in the sim the water is at mean sea level, so they
+ *   are lowered by CHART_DATUM_BELOW_MSL.
  *
  * The coastline decides exactly where land ends: it is drawn into a fine mask
  * and the sea is flood-filled from the origin, so islands and headlands come
@@ -58,6 +62,8 @@ const FORTH: Region = {
 const MASK_SUBDIVISION = 4;
 const TILE_ZOOM = 12;
 const USER_AGENT = 'simsail-coast-builder/0.1';
+/** Mean sea level above chart datum at Leith, m. */
+const CHART_DATUM_BELOW_MSL = 3.2;
 /** Heights are stored in decimetres. */
 const SCALE = 0.1;
 
@@ -152,6 +158,107 @@ function tileXY(lat: number, lon: number): [number, number] {
   const n = 2 ** TILE_ZOOM;
   const latRad = (lat * Math.PI) / 180;
   return [((lon + 180) / 360) * n, ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n];
+}
+
+/** EMODnet Bathymetry heights in metres relative to chart datum (negative below), sampled bilinearly. */
+class Bathymetry {
+  private constructor(
+    private readonly grid: Float32Array,
+    private readonly width: number,
+    private readonly height: number,
+    private readonly lon0: number,
+    private readonly lat0: number,
+    private readonly step: number,
+  ) {}
+
+  static async load(region: Region): Promise<Bathymetry> {
+    const query = new URLSearchParams({
+      service: 'WCS',
+      version: '2.0.1',
+      request: 'GetCoverage',
+      coverageId: 'emodnet__mean',
+      format: 'image/tiff',
+    });
+    const subsets = `&subset=Lat(${region.south},${region.north})&subset=Long(${region.west},${region.east})`;
+    const tiff = await cached(`emodnet-${region.file}.tif`, () =>
+      download(`https://ows.emodnet-bathymetry.eu/wcs?${query}${subsets}`),
+    );
+    const bathymetry = Bathymetry.parse(tiff);
+    console.log(`bathymetry: ${bathymetry.width}×${bathymetry.height}`);
+    return bathymetry;
+  }
+
+  /** Just enough TIFF for this file: one image of float32 samples in tiles or strips, uncompressed, georeferenced by a ModelTransformation or tie point and pixel scale. */
+  private static parse(data: Buffer): Bathymetry {
+    const little = data.toString('latin1', 0, 2) === 'II';
+    const u16 = (at: number) => (little ? data.readUInt16LE(at) : data.readUInt16BE(at));
+    const u32 = (at: number) => (little ? data.readUInt32LE(at) : data.readUInt32BE(at));
+    const f64 = (at: number) => (little ? data.readDoubleLE(at) : data.readDoubleBE(at));
+    const f32 = (at: number) => (little ? data.readFloatLE(at) : data.readFloatBE(at));
+    const SIZES: Record<number, number> = { 3: 2, 4: 4, 12: 8 };
+    const tags = new Map<number, number[]>();
+    const ifd = u32(4);
+    for (let e = 0; e < u16(ifd); e++) {
+      const entry = ifd + 2 + e * 12;
+      const tag = u16(entry);
+      const type = u16(entry + 2);
+      const count = u32(entry + 4);
+      const size = SIZES[type];
+      if (!size) continue;
+      const at = size * count <= 4 ? entry + 8 : u32(entry + 8);
+      const read = type === 3 ? u16 : type === 4 ? u32 : f64;
+      tags.set(tag, Array.from({ length: count }, (_, k) => read(at + k * size)));
+    }
+    const tag = (id: number) => {
+      const value = tags.get(id);
+      if (!value) throw new Error(`Bathymetry TIFF has no tag ${id}`);
+      return value;
+    };
+    if ((tags.get(259)?.[0] ?? 1) !== 1) throw new Error('Bathymetry TIFF is compressed');
+    if (tag(258)[0] !== 32 || tag(339)[0] !== 3) throw new Error('Bathymetry TIFF is not float32');
+
+    const width = tag(256)[0]!;
+    const height = tag(257)[0]!;
+    const tiled = tags.has(322);
+    const blockWidth = tiled ? tag(322)[0]! : width;
+    const blockHeight = tiled ? tag(323)[0]! : (tags.get(278)?.[0] ?? height);
+    const offsets = tiled ? tag(324) : tag(273);
+    const across = Math.ceil(width / blockWidth);
+    const grid = new Float32Array(width * height);
+    offsets.forEach((offset, block) => {
+      const left = (block % across) * blockWidth;
+      const top = Math.floor(block / across) * blockHeight;
+      for (let r = 0; r < blockHeight && top + r < height; r++) {
+        for (let c = 0; c < blockWidth && left + c < width; c++) {
+          grid[(top + r) * width + left + c] = f32(offset + (r * blockWidth + c) * 4);
+        }
+      }
+    });
+
+    let lon0: number, lat0: number, step: number;
+    const transform = tags.get(34264);
+    if (transform) {
+      [step, , , lon0] = transform as [number, number, number, number];
+      lat0 = transform[7]!;
+    } else {
+      [, , , lon0, lat0] = tag(33922) as [number, number, number, number, number];
+      step = tag(33550)[0]!;
+    }
+    return new Bathymetry(grid, width, height, lon0, lat0, step);
+  }
+
+  at(lat: number, lon: number): number {
+    const px = Math.max(0, Math.min(this.width - 1.001, (lon - this.lon0) / this.step - 0.5));
+    const py = Math.max(0, Math.min(this.height - 1.001, (this.lat0 - lat) / this.step - 0.5));
+    const ix = Math.floor(px);
+    const iy = Math.floor(py);
+    const fx = px - ix;
+    const fy = py - iy;
+    const g = (x: number, y: number) => this.grid[y * this.width + x]!;
+    const top = g(ix, iy) * (1 - fx) + g(ix + 1, iy) * fx;
+    const bottom = g(ix, iy + 1) * (1 - fx) + g(ix + 1, iy + 1) * fx;
+    return top * (1 - fy) + bottom * fy;
+  }
 }
 
 const SEA = 2;
@@ -512,6 +619,7 @@ async function build(region: Region): Promise<void> {
   const harbour = await features(region);
   const houses = await buildings(region);
   const elevation = await Elevation.load(region);
+  const bathymetry = await Bathymetry.load(region);
 
   const sw = toLocal(region.origin, { lat: region.south, lon: region.west });
   const ne = toLocal(region.origin, { lat: region.north, lon: region.east });
@@ -547,8 +655,13 @@ async function build(region: Region): Promise<void> {
       const dem = elevation.at(lat, lon);
       // Land is at least just above the water and sea at least 2 m deep, with the
       // land fraction placing the zero crossing (the shore) between grid points.
+      // The sea takes its depth from the bathymetry, which doesn't know where
+      // the coastline is to the metre, so the shore ramp caps it near land.
       const offset = (fraction - 0.5) * 4;
-      const h = fraction >= 0.5 ? Math.max(dem, 0) + offset : Math.min(dem, 0) + offset;
+      const h =
+        fraction >= 0.5
+          ? Math.max(dem, 0) + offset
+          : Math.min(bathymetry.at(lat, lon) - CHART_DATUM_BELOW_MSL, offset);
       if (fraction >= 0.5) landCells++;
       heights[j * cols + i] = Math.max(-32000, Math.min(32000, Math.round(h / SCALE)));
     }
@@ -563,7 +676,7 @@ async function build(region: Region): Promise<void> {
     west,
     south,
     scale: SCALE,
-    attribution: 'Coastline, buildings and sea marks © OpenStreetMap contributors (ODbL). Elevation: Mapzen Terrain Tiles (SRTM, EU-DEM, GEBCO).',
+    attribution: 'Coastline, buildings and sea marks © OpenStreetMap contributors (ODbL). Elevation: Mapzen Terrain Tiles (SRTM, EU-DEM, GEBCO). Depths: EMODnet Bathymetry DTM (CC BY 4.0).',
   };
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, `${region.file}.json`), JSON.stringify(meta, null, 2) + '\n');

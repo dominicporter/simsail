@@ -221,7 +221,7 @@ simplified chart symbols, and lights as magenta flares that go solid as each
 light flashes. It shows the boat with a 6-minute course line, your track, a
 range ring at half range and a compass rose with heading (red) and COG (black)
 markers. Underneath: speed and course over ground, depth and position. Depth
-turns red under 3 m. It's only as good as the rough depth data (see below).
+turns red under 3 m. It's only as good as the depth data (see below).
 
 ## Coastline
 
@@ -258,8 +258,12 @@ credits). The app loads those two files and makes no other requests.
   lights. Where the data leaves something out, the IALA default is used (a
   cardinal's bands and topmark, for example). Lights flash with their charted
   character (Fl(2) 10s, Q(6)+LFl 15s, Iso 4s…), and buoys bob on the waves.
-- **Depth**: only roughly. The sea bed is at least 2 m down and otherwise
-  follows the coarse bathymetry in the terrain tiles. The boat goes aground
+- **Depth**: the EMODnet Bathymetry DTM (about 115 m per cell), fetched from
+  its WCS. Its depths are below chart datum; with no tides in the sim the
+  water stands at mean sea level, so they are 3.2 m deeper here (Leith's mean
+  level above chart datum). Within a cell of the shore the depth ramps up to
+  the coastline, and harbours and dredged channels narrower than a cell come
+  out at the depth around them. The boat goes aground
   where the water under either hull is shallower than its 0.86 m draft, and can
   be sailed or blown back into deeper water.
 
@@ -272,6 +276,8 @@ Coastline data © OpenStreetMap contributors, available under the
 derived files in `public/coast` (`forth.bin`, `forth.json` and
 `forth-features.json`) are under the same licence. Elevation from
 [Mapzen Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
+Depths from the [EMODnet Bathymetry](https://emodnet.ec.europa.eu/en/bathymetry)
+Digital Terrain Model, under CC BY 4.0.
 **Not for navigation.**
 
 ## Known gaps
@@ -281,6 +287,6 @@ derived files in `public/coast` (`forth.bin`, `forth.json` and
 - Tacking hasn't been checked against owners' reports that tacks stall unless entered with speed.
 - No pitch or heave, and waves don't affect the boat.
 - No traveller, outhaul, twist or other sail controls yet.
-- No tides, tidal streams or buildings, and depths are rough. The Forth bridges aren't drawn, though their lights are.
+- No tides or tidal streams, and depths are only as fine as the 115 m bathymetry.
 - Night is a single clear, moonlit sky: no dusk, dawn or cloud, and no shore or town lights.
 - Rocks and wrecks in the seamark data aren't drawn yet.
