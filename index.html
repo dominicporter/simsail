@@ -110,27 +110,51 @@
           Controls <span class="chevron" aria-hidden="true">▾</span>
         </button>
       </h2>
-      <dl id="help-list">
-        <dt>← → / A D</dt><dd>Helm (stays where you leave it); with the autopilot on, course ±1°, Shift ±10°</dd>
-        <dt>H</dt><dd>Engage / disengage the autopilot</dd>
-        <dt>V</dt><dd>Autopilot mode: compass or wind angle</dd>
-        <dt>C</dt><dd>Centre helm (disengages the autopilot)</dd>
-        <dt>W / S</dt><dd>Trim / ease mainsheet</dd>
-        <dt>E / Q</dt><dd>Trim / ease genoa sheet</dd>
-        <dt data-staysail>I / U</dt><dd data-staysail>Trim / ease staysail sheet</dd>
-        <dt>M</dt><dd>Hoist or lower the main</dd>
-        <dt>Z / X</dt><dd>Reef / shake out a reef in the main</dd>
-        <dt>J</dt><dd>Roll the genoa fully away or out</dd>
-        <dt>F / G</dt><dd>Hold to roll the genoa in / out</dd>
-        <dt data-staysail>Y</dt><dd data-staysail>Hoist or lower the staysail (roll it in or out, if it furls)</dd>
-        <dt>B</dt><dd>Hold to back the genoa, and the staysail unless it is self-tacking (helps the bow round in a tack or out of irons)</dd>
-        <dt>T / N</dt><dd>Track line / chart plotter on or off</dd>
-        <dt>− + / O</dt><dd>Chart range / orientation</dd>
-        <dt>K</dt><dd>View from the helm, or orbit the boat</dd>
-        <dt>L</dt><dd>Day or night</dd>
-        <dt>P / R</dt><dd>Pause / reset</dd>
-        <dt>Mouse</dt><dd>Drag to orbit, scroll to zoom</dd>
-      </dl>
+      <div id="help-list">
+        <section>
+          <h3>Steering</h3>
+          <dl>
+            <dt>← → / A D</dt><dd>Helm (stays put); with the autopilot on, course ±1°, Shift ±10°</dd>
+            <dt>C</dt><dd>Centre helm (autopilot off)</dd>
+            <dt>H / V</dt><dd>Autopilot on or off / compass or wind mode</dd>
+          </dl>
+        </section>
+        <section>
+          <h3>Main</h3>
+          <dl>
+            <dt>W / S</dt><dd>Trim / ease</dd>
+            <dt>M</dt><dd>Hoist or lower</dd>
+            <dt>Z / X</dt><dd>Reef / shake out</dd>
+          </dl>
+        </section>
+        <section>
+          <h3>Genoa</h3>
+          <dl>
+            <dt>E / Q</dt><dd>Trim / ease</dd>
+            <dt>F / G</dt><dd>Hold to roll in / out</dd>
+            <dt>J</dt><dd>Roll fully away or out</dd>
+            <dt>B</dt><dd>Hold to back it (and a staysail that isn't self-tacking)</dd>
+          </dl>
+        </section>
+        <section data-staysail>
+          <h3>Staysail</h3>
+          <dl>
+            <dt>I / U</dt><dd>Trim / ease</dd>
+            <dt>Y</dt><dd id="help-staysail-hoist">Hoist or lower</dd>
+          </dl>
+        </section>
+        <section>
+          <h3>View</h3>
+          <dl>
+            <dt>K</dt><dd>Helm view or orbit</dd>
+            <dt>Mouse</dt><dd>Drag to orbit, scroll to zoom</dd>
+            <dt>T / N</dt><dd>Track line / chart plotter</dd>
+            <dt>− + / O</dt><dd>Chart range / orientation</dd>
+            <dt>L</dt><dd>Day or night</dd>
+            <dt>P / R</dt><dd>Pause / reset</dd>
+          </dl>
+        </section>
+      </div>
     </div>
 
     <script type="module" src="/src/main.ts"></script>
