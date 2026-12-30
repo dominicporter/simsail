@@ -51,6 +51,7 @@ export class BoatModel {
       side: THREE.DoubleSide,
     });
     const canvas = new THREE.MeshStandardMaterial({ color: colours.canvas, roughness: 0.9, side: THREE.DoubleSide });
+    const enclosureCloth = new THREE.MeshStandardMaterial({ color: colours.enclosure, roughness: 0.9, side: THREE.DoubleSide });
     const steel = new THREE.MeshStandardMaterial({ color: 0xd5d9dd, roughness: 0.25, metalness: 0.8 });
     const teak = new THREE.MeshStandardMaterial({ color: 0x8a5a2b, roughness: 0.7 });
     const spar = new THREE.MeshStandardMaterial({ color: 0xc8ccd0, roughness: 0.3, metalness: 0.7 });
@@ -233,11 +234,11 @@ export class BoatModel {
     const windowGeo = new THREE.ShapeGeometry(windowShape);
     windowGeo.rotateY(Math.PI / 2);
     for (const side of [-1, 1]) {
-      add(new THREE.Mesh(sideGeo, canvas), false).position.x = side * (e.halfWidth - 0.01);
+      add(new THREE.Mesh(sideGeo, enclosureCloth), false).position.x = side * (e.halfWidth - 0.01);
       add(new THREE.Mesh(windowGeo, clear), false).position.x = side * (e.halfWidth + 0.005);
     }
     const backHeight = under - deckHeight;
-    const backPanel = add(new THREE.Mesh(new THREE.PlaneGeometry(2 * e.halfWidth, backHeight), canvas), false);
+    const backPanel = add(new THREE.Mesh(new THREE.PlaneGeometry(2 * e.halfWidth, backHeight), enclosureCloth), false);
     backPanel.position.set(0, deckHeight + backHeight / 2, -aft);
     const backWindow = add(
       new THREE.Mesh(new THREE.PlaneGeometry(2 * e.halfWidth - 0.7, backHeight - 0.75), clear),

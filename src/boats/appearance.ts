@@ -52,6 +52,8 @@ export interface BoatAppearance {
     antifouling: number;
     windowBand: number;
     canvas: number;
+    /** Cloth sides and back of the cockpit enclosure. */
+    enclosure: number;
     /** Clear plastic windows in the cloth panels. */
     clearPanel: number;
   };

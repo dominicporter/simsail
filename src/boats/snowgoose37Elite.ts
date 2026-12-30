@@ -221,6 +221,7 @@ export const snowgoose37EliteAppearance: BoatAppearance = {
     antifouling: 0x1f2d4d,
     windowBand: 0x18222e,
     canvas: 0x1d3557,
+    enclosure: 0x2f8a4c, // Christmas tree green (the user's boat); lighter than the cloth so it reads as green under the scene's exposure
     clearPanel: 0x9fb3bf,
   },
 };
