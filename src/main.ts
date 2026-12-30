@@ -8,9 +8,12 @@ import { BoatModel } from './render/boatModel';
 import { SceneView } from './render/scene';
 import { Trail } from './render/trail';
 import { WakeField, catamaranSlick, catamaranWakeEmitters } from './render/wake';
+import { buildHarbourStructures } from './render/harbour';
 import { buildLand } from './render/land';
+import { SeaMarks } from './render/seaMarks';
+import { loadFeatures, Obstacles } from './world/features';
 import { formatLatLon, toLatLon } from './world/geo';
-import { applyGrounding } from './world/grounding';
+import { applyGrounding, type Seabed } from './world/grounding';
 import { loadTerrain, type Terrain } from './world/terrain';
 import { Hud } from './ui/hud';
 import { Keyboard } from './ui/input';
@@ -24,9 +27,13 @@ const FURL_RATE = 0.2; // fraction of the genoa per second while the key is held
 
 const wind = new ConstantWind(12 * KNOT, 0);
 
+/** Optional start point, e.g. ?start=5670,-560,270 for metres east, north of the origin and heading. */
+const requestedStart = new URLSearchParams(window.location.search).get('start')?.split(',').map(Number);
+
 function startState(): BoatState {
   // Beam reach on starboard tack (wind from the right), already moving.
-  return initialState({ heading: 270 * DEG, u: 4 * KNOT });
+  const [east = 0, north = 0, heading = 270] = requestedStart?.every(Number.isFinite) ? requestedStart : [];
+  return initialState({ east, north, heading: heading * DEG, u: 4 * KNOT });
 }
 
 function startControls(): Controls {
@@ -53,14 +60,29 @@ view.setWake(wake.texture, wake.centre, wake.size);
 const slick = catamaranSlick(spec.hull.spacing, -spec.loa / 2 + 0.6);
 view.setSlick(slick.texture, slick.centre, slick.size);
 
-// The coast is prebuilt by scripts/buildCoast.ts; until it loads the boat sails in open sea.
+// The coast, harbours and sea marks are prebuilt by scripts/buildCoast.ts;
+// until they load the boat sails in open sea.
 let terrain: Terrain | null = null;
+let obstacles: Obstacles | null = null;
+let seaMarks: SeaMarks | null = null;
 let aground = false;
-loadTerrain(new URL('coast/forth', document.baseURI).href)
+const seabed: Seabed = {
+  heightAt: (east, north) => Math.max(terrain?.heightAt(east, north) ?? -Infinity, obstacles?.heightAt(east, north) ?? -Infinity),
+};
+const coastUrl = new URL('coast/forth', document.baseURI).href;
+loadTerrain(coastUrl)
   .then((loaded) => {
     terrain = loaded;
     view.scene.add(buildLand(loaded));
     document.getElementById('attribution')!.textContent = `${loaded.meta.attribution} Not for navigation.`;
+  })
+  .catch((error: unknown) => console.error(error));
+loadFeatures(`${coastUrl}-features.json`)
+  .then((features) => {
+    obstacles = new Obstacles(features.structures);
+    view.scene.add(buildHarbourStructures(features.structures));
+    seaMarks = new SeaMarks(features.marks);
+    view.scene.add(seaMarks.root);
   })
   .catch((error: unknown) => console.error(error));
 const hud = new Hud(document.getElementById('hud')!);
@@ -176,13 +198,14 @@ function frame(timestamp: number): void {
       const result = stepBoat(spec, state, controls, wind, PHYSICS_DT);
       state = result.state;
       telemetry = result.telemetry;
-      if (terrain) ({ state, aground } = applyGrounding(terrain, spec, previous, state));
+      if (terrain || obstacles) ({ state, aground } = applyGrounding(seabed, spec, previous, state));
       if (state.capsized) pilot.mode = 'off';
       accumulator -= PHYSICS_DT;
     }
   }
 
   boat.update(state, telemetry, state.time);
+  seaMarks?.update(state.time);
   trail.add(state.east, -state.north);
   if (!state.capsized) {
     wake.emit(state.east, state.north, state.heading, telemetry.boatSpeed, state.time);

@@ -15,6 +15,10 @@ npm run build      # type-check and production build
 npm run coast      # rebuild the coastline data (only needed to change the area)
 ```
 
+Add `?start=east,north,heading` to the URL to start somewhere else, in metres
+east and north of the origin off Granton, e.g. `?start=5640,-600,270` next to a
+cardinal buoy off Leith.
+
 ## Controls
 
 | Key | Action |
@@ -107,6 +111,16 @@ credits). The app loads those two files and makes no other requests.
   islands and headlands come out as land.
 - **The shape of the land**: AWS Terrain Tiles (Terrarium, zoom 12, about 21 m
   per pixel here). Gentle shores are drawn as beaches, steep ones as rock.
+- **Harbour walls**: OpenStreetMap breakwaters, piers, quays and groynes,
+  outlined or along their centre lines with typical widths and heights. They
+  are cut out of the land grid (the coastline usually runs round them) and
+  drawn as stone walls, and the boat stops against them.
+- **Buoys, beacons and lights**: the seamark tags that OpenSeaMap shows,
+  drawn to IALA region A: lateral cans and cones, cardinal and other pillar
+  buoys with their colour bands and topmarks, beacons, lighthouses and harbour
+  lights. Where the data leaves something out, the IALA default is used (a
+  cardinal's bands and topmark, for example). Lights flash with their charted
+  character (Fl(2) 10s, Q(6)+LFl 15s, Iso 4s…), and buoys bob on the waves.
 - **Depth**: only roughly. The sea bed is at least 2 m down and otherwise
   follows the coarse bathymetry in the terrain tiles. The boat goes aground
   where the water under either hull is shallower than its 0.86 m draft, and can
@@ -118,7 +132,8 @@ doesn't fetch them again.
 
 Coastline data © OpenStreetMap contributors, available under the
 [Open Database License](https://opendatacommons.org/licenses/odbl/). The
-derived grid in `public/coast` is under the same licence. Elevation from
+derived files in `public/coast` (`forth.bin`, `forth.json` and
+`forth-features.json`) are under the same licence. Elevation from
 [Mapzen Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
 **Not for navigation.**
 
@@ -128,4 +143,6 @@ derived grid in `public/coast` is under the same licence. Elevation from
 - Tacking hasn't been checked against owners' reports that tacks stall unless entered with speed.
 - No pitch or heave, and waves don't affect the boat.
 - No traveller, outhaul, twist or other sail controls yet.
-- No tides, tidal streams, buildings, harbour walls, buoys or lights, and depths are rough.
+- No tides, tidal streams or buildings, and depths are rough. The Forth bridges aren't drawn, though their lights are.
+- No night, so lights are only faintly visible.
+- Rocks and wrecks in the seamark data aren't drawn yet.

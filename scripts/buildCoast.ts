@@ -4,6 +4,9 @@
  *
  * - Coastline: OpenStreetMap natural=coastline ways, from the Overpass API
  *   (© OpenStreetMap contributors, ODbL).
+ * - Harbour structures and sea marks: OpenStreetMap breakwaters, piers, quays
+ *   and groynes, and the seamark tags OpenSeaMap renders (buoys, beacons,
+ *   lights), also from Overpass.
  * - Heights: AWS Terrain Tiles in Terrarium format (Mapzen; sources include
  *   SRTM, EU-DEM and GEBCO), zoom 12, about 21 m per pixel at 56°N.
  *
@@ -21,6 +24,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { toLatLon, toLocal, type LatLon } from '../src/world/geo';
+import { distanceToLine, insidePolygon, type Features, type Light, type SeaMark, type Structure, type StructureKind } from '../src/world/features';
 import type { TerrainMeta } from '../src/world/terrain';
 
 interface Region {
@@ -207,8 +211,147 @@ function seaMask(region: Region, ways: Way[], west: number, south: number, cols:
   return mask;
 }
 
+type Element = {
+  type: 'node' | 'way';
+  lat?: number;
+  lon?: number;
+  geometry?: LatLon[];
+  tags?: Record<string, string>;
+};
+
+/** Typical sizes where OSM has only a centre line, and heights above sea level. */
+const STRUCTURE_SIZES: Record<StructureKind, { width: number; height: number }> = {
+  breakwater: { width: 6, height: 4 },
+  pier: { width: 3, height: 2.5 },
+  quay: { width: 4, height: 3 },
+  groyne: { width: 2, height: 1.2 },
+};
+
+const MARK_TYPE = /^(buoy_|beacon_|light_)/;
+
+function list(value: string | undefined): string[] {
+  return value ? value.split(';').map((v) => v.trim()) : [];
+}
+
+function number(value: string | undefined): number | undefined {
+  const match = value?.match(/\d+(\.\d+)?/);
+  return match ? Number(match[0]) : undefined;
+}
+
+function seaMark(region: Region, element: Element, tags: Record<string, string>): SeaMark | undefined {
+  const type = tags['seamark:type']!;
+  const isMooringBuoy = type === 'mooring' && tags['seamark:mooring:category'] === 'buoy';
+  if (!MARK_TYPE.test(type) && !isMooringBuoy) return undefined;
+  const at = element.type === 'node' ? { lat: element.lat!, lon: element.lon! } : centroid(element.geometry!);
+  const { east, north } = toLocal(region.origin, at);
+  const own = (key: string) => tags[`seamark:${type}:${key}`];
+  // Lights with sectors are tagged seamark:light:1:colour etc.; use the first.
+  const light = (key: string) => tags[`seamark:light:${key}`] ?? tags[`seamark:light:1:${key}`];
+  const mark: SeaMark = { type, east: round(east), north: round(north), colours: list(own('colour')) };
+  const name = tags['seamark:name'] ?? tags.name;
+  if (name) mark.name = name;
+  if (own('category')) mark.category = own('category');
+  if (own('shape')) mark.shape = own('shape');
+  if (own('colour_pattern')) mark.pattern = own('colour_pattern');
+  if (tags['seamark:topmark:shape']) {
+    mark.topmark = { shape: tags['seamark:topmark:shape'], colours: list(tags['seamark:topmark:colour']) };
+  }
+  if (light('character')) {
+    const l: Light = { colour: list(light('colour'))[0] ?? 'white', character: light('character')! };
+    const group = number(light('group'));
+    const period = number(light('period'));
+    const height = number(light('height'));
+    if (group) l.group = group;
+    if (period) l.period = period;
+    if (height) l.height = height;
+    mark.light = l;
+  }
+  if (tags.man_made) mark.structure = tags.man_made;
+  return mark;
+}
+
+function structure(region: Region, element: Element, tags: Record<string, string>): Structure | undefined {
+  const kind = tags.man_made as StructureKind;
+  if (!(kind in STRUCTURE_SIZES) || element.type !== 'way' || !element.geometry) return undefined;
+  const g = element.geometry;
+  const closed = g.length > 3 && g[0]!.lat === g[g.length - 1]!.lat && g[0]!.lon === g[g.length - 1]!.lon;
+  const points = g.map((p): [number, number] => {
+    const { east, north } = toLocal(region.origin, p);
+    return [round(east), round(north)];
+  });
+  if (closed) points.pop();
+  const size = STRUCTURE_SIZES[kind];
+  // Pontoons float just above the water.
+  const height = tags.floating === 'yes' ? 0.6 : size.height;
+  const s: Structure = { kind, area: closed, points, height, width: size.width };
+  if (tags.name) s.name = tags.name;
+  return s;
+}
+
+function centroid(points: LatLon[]): LatLon {
+  return {
+    lat: points.reduce((sum, p) => sum + p.lat, 0) / points.length,
+    lon: points.reduce((sum, p) => sum + p.lon, 0) / points.length,
+  };
+}
+
+const round = (value: number) => Math.round(value * 10) / 10;
+
+async function features(region: Region): Promise<Features> {
+  const { south, west, north, east } = region;
+  const bbox = `(${south},${west},${north},${east})`;
+  const query =
+    `[out:json][timeout:120];(way["man_made"~"^(breakwater|pier|quay|groyne)$"]${bbox};` +
+    `node["seamark:type"]${bbox};way["seamark:type"~"^(buoy_|beacon_|light_)"]${bbox};);out geom;`;
+  const data = await cached(`features-${region.file}.json`, () =>
+    download('https://overpass-api.de/api/interpreter', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ data: query }).toString(),
+    }),
+  );
+  const result: Features = { structures: [], marks: [] };
+  for (const element of (JSON.parse(data.toString()) as { elements: Element[] }).elements) {
+    const tags = element.tags ?? {};
+    const s = structure(region, element, tags);
+    if (s) result.structures.push(s);
+    if (tags['seamark:type']) {
+      const mark = seaMark(region, element, tags);
+      if (mark) result.marks.push(mark);
+    }
+  }
+  console.log(`features: ${result.structures.length} harbour structures, ${result.marks.length} sea marks`);
+  return result;
+}
+
+/**
+ * The coastline usually runs round the outside of breakwaters and piers, so
+ * on the coarse grid they would bulk up into wide strips of land. Cut them
+ * out of the land so the 3D structures stand on their own.
+ */
+function carveStructures(mask: Uint8Array, structures: Structure[], west: number, south: number, cols: number, rows: number, cell: number): void {
+  for (const s of structures) {
+    const margin = (s.area ? 0 : s.width / 2) + cell / 2;
+    const es = s.points.map((p) => p[0]);
+    const ns = s.points.map((p) => p[1]);
+    const i0 = Math.max(0, Math.floor((Math.min(...es) - margin - west) / cell));
+    const i1 = Math.min(cols - 1, Math.ceil((Math.max(...es) + margin - west) / cell));
+    const j0 = Math.max(0, Math.floor((Math.min(...ns) - margin - south) / cell));
+    const j1 = Math.min(rows - 1, Math.ceil((Math.max(...ns) + margin - south) / cell));
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const e = west + i * cell;
+        const n = south + j * cell;
+        const inside = s.area ? insidePolygon(s.points, e, n) || distanceToLine([...s.points, s.points[0]!], e, n) < cell : distanceToLine(s.points, e, n) <= margin;
+        if (inside) mask[j * cols + i] = SEA;
+      }
+    }
+  }
+}
+
 async function build(region: Region): Promise<void> {
   const ways = await coastline(region);
+  const harbour = await features(region);
   const elevation = await Elevation.load(region);
 
   const sw = toLocal(region.origin, { lat: region.south, lon: region.west });
@@ -226,6 +369,7 @@ async function build(region: Region): Promise<void> {
   const maskCols = cols * MASK_SUBDIVISION;
   const maskRows = rows * MASK_SUBDIVISION;
   const mask = seaMask(region, ways, maskWest, maskSouth, maskCols, maskRows, fine);
+  carveStructures(mask, harbour.structures, maskWest, maskSouth, maskCols, maskRows, fine);
 
   const heights = new Int16Array(cols * rows);
   let landCells = 0;
@@ -260,11 +404,12 @@ async function build(region: Region): Promise<void> {
     west,
     south,
     scale: SCALE,
-    attribution: 'Coastline © OpenStreetMap contributors (ODbL). Elevation: Mapzen Terrain Tiles (SRTM, EU-DEM, GEBCO).',
+    attribution: 'Coastline and sea marks © OpenStreetMap contributors (ODbL). Elevation: Mapzen Terrain Tiles (SRTM, EU-DEM, GEBCO).',
   };
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, `${region.file}.json`), JSON.stringify(meta, null, 2) + '\n');
   writeFileSync(join(outDir, `${region.file}.bin`), Buffer.from(heights.buffer));
+  writeFileSync(join(outDir, `${region.file}-features.json`), JSON.stringify(harbour) + '\n');
   console.log(`${region.name}: ${cols}×${rows} at ${cell} m, ${((100 * landCells) / (cols * rows)).toFixed(0)}% land`);
 }
 

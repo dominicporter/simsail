@@ -125,7 +125,7 @@ export class Hud {
     const message = t.capsized
       ? 'Capsized. Press R to reset.'
       : place.aground
-        ? 'Aground. Sail or back off into deeper water, or press R to reset.'
+        ? 'Aground or against a harbour wall. Sail or back off, or press R to reset.'
         : paused
           ? 'Paused'
           : '';
