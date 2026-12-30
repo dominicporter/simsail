@@ -281,14 +281,14 @@ export class SeaMarks {
   readonly root = new THREE.Group();
   private readonly placed: Placed[] = [];
 
-  /** @param hangsFrom whether a light at a point hangs from a structure above it, such as a bridge */
-  constructor(marks: readonly SeaMark[], hangsFrom: (east: number, north: number) => boolean = () => false) {
+  /** @param hangsFrom whether a light at a point and height hangs from a structure above it, such as a bridge */
+  constructor(marks: readonly SeaMark[], hangsFrom: (east: number, north: number, height: number) => boolean = () => false) {
     for (const raw of marks) {
       const mark = withDefaults(raw);
       const object = new THREE.Group();
       const isLightOnly = mark.type.startsWith('light_');
       const floats = mark.type.startsWith('buoy_') || mark.type === 'mooring' || mark.type === 'light_float';
-      const bodyTop = isLightOnly ? buildLightStructure(mark, object, hangsFrom(mark.east, mark.north)) : buildBody(mark, object);
+      const bodyTop = isLightOnly ? buildLightStructure(mark, object, hangsFrom(mark.east, mark.north, mark.light?.height ?? 0)) : buildBody(mark, object);
       // The lamp sits on top of the body, with any topmark raised above it.
       const lampHeight = bodyTop + 0.2;
       buildTopmark(mark, mark.light ? bodyTop + 0.4 : bodyTop, object);

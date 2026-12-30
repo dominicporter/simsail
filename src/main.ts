@@ -14,7 +14,7 @@ import { buildLand } from './render/land';
 import { NavigationLights } from './render/navigationLights';
 import { SeaMarks } from './render/seaMarks';
 import { loadFeatures, Obstacles } from './world/features';
-import { bridgeChartLines, bridgeObstacles, underBridge } from './world/forthBridges';
+import { bridgeChartLines, bridgeObstacles, hangsFromBridge } from './world/forthBridges';
 import { formatLatLon, toLatLon } from './world/geo';
 import { applyGrounding, type Seabed } from './world/grounding';
 import { loadTerrain, type Terrain } from './world/terrain';
@@ -171,7 +171,7 @@ loadFeatures(`${coastUrl}-features.json`)
     obstacles = new Obstacles(features.structures);
     chart.setFeatures({ ...features, structures: [...features.structures, ...bridgeChartLines(), ...bridgePiers] });
     view.scene.add(buildHarbourStructures(features.structures));
-    seaMarks = new SeaMarks(features.marks, underBridge);
+    seaMarks = new SeaMarks(features.marks, hangsFromBridge);
     seaMarks.setNight(night);
     view.scene.add(seaMarks.root);
   })

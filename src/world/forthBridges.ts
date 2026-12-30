@@ -179,7 +179,13 @@ export function bridgeChartLines(): Structure[] {
   ];
 }
 
-/** Whether a point lies under one of the decks, where lights hang from the bridge rather than stand on a tower. */
-export function underBridge(east: number, north: number): boolean {
-  return bridgeChartLines().some((deck) => distanceToLine(deck.points, east, north) <= deck.width / 2 + 5);
+/**
+ * Whether a light hangs from one of the bridges rather than standing on a
+ * tower: it is close under a deck, and high enough to be fixed to it (unlike
+ * the beacon on Inchgarvie, under the Forth Bridge).
+ */
+export function hangsFromBridge(east: number, north: number, height: number): boolean {
+  return bridgeChartLines().some(
+    (deck) => height > deck.height - 20 && distanceToLine(deck.points, east, north) <= deck.width / 2 + 15,
+  );
 }
