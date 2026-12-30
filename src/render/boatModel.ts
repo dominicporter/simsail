@@ -28,6 +28,11 @@ export class BoatModel {
   private tieBar!: THREE.Mesh;
   private tieBarZ = 0;
   private wheel!: THREE.Group;
+  /** Where a person standing at the helm has their eyes, for the cockpit view. */
+  readonly eye = new THREE.Object3D();
+  /** The cloth covers and their windows, which come off for the cockpit view. */
+  private readonly covers: THREE.Object3D[] = [];
+  private screenGlass!: THREE.MeshStandardMaterial;
   private readonly rig: RigModel;
 
   constructor(spec: BoatSpec, look: BoatAppearance) {
@@ -176,6 +181,9 @@ export class BoatModel {
     this.wheel.add(knob);
     this.wheel.position.set(halfSpacing - 0.8, deckHeight + 0.45, -(c.backX - 0.6));
     this.hullGroup.add(this.wheel);
+    // Standing behind the wheel, eyes just under the hard top, looking forward.
+    this.eye.position.set(halfSpacing - 0.8, look.cockpit.soleHeight + 1.45, -(c.backX - 0.6) + 0.85);
+    this.hullGroup.add(this.eye);
 
     // Cockpit enclosure: a windscreen rising from the back of the coachroof to a flat hard top
     // just under the boom, running back to the end of the cockpit, with cloth sides and back.
@@ -183,12 +191,10 @@ export class BoatModel {
     const aft = e.backX;
     const roofThickness = 0.07;
     const hardTopShape = new THREE.Shape();
-    hardTopShape.moveTo(c.backX, c.roofHeight);
-    hardTopShape.lineTo(e.windscreenTopX, e.roofHeight);
+    hardTopShape.moveTo(e.windscreenTopX, e.roofHeight);
     hardTopShape.lineTo(aft, e.roofHeight);
     hardTopShape.lineTo(aft, e.roofHeight - roofThickness);
-    hardTopShape.lineTo(e.windscreenTopX - 0.03, e.roofHeight - roofThickness);
-    hardTopShape.lineTo(c.backX - 0.06, c.roofHeight);
+    hardTopShape.lineTo(e.windscreenTopX, e.roofHeight - roofThickness);
     const hardTopGeo = new THREE.ExtrudeGeometry(hardTopShape, { depth: 2 * e.halfWidth, bevelEnabled: false });
     hardTopGeo.rotateY(Math.PI / 2);
     hardTopGeo.translate(-e.halfWidth, 0, 0);
@@ -200,10 +206,27 @@ export class BoatModel {
       return new THREE.Vector3(across, y + 0.02, -(x + 0.02));
     };
     const sw = e.halfWidth - 0.12;
+    // Gelcoat frame round the glass: bottom and top rails and the corner posts.
+    const frameAt = (f: number, across: number) => {
+      const p = cockpitScreenAt(f, across);
+      p.z -= 0.01;
+      return p;
+    };
+    for (const [from, to, inner, outer] of [
+      [0, 0.12, -e.halfWidth, e.halfWidth],
+      [0.9, 1, -e.halfWidth, e.halfWidth],
+      [0.12, 0.9, -e.halfWidth, -sw],
+      [0.12, 0.9, sw, e.halfWidth],
+    ] as const) {
+      add(new THREE.Mesh(quad(frameAt(from, inner), frameAt(from, outer), frameAt(to, outer), frameAt(to, inner)), gelcoat));
+    }
+    // Tinted glass that looks dark from outside; see-through from the helm.
+    this.screenGlass = glass.clone();
+    this.screenGlass.transparent = true;
     add(
       new THREE.Mesh(
         quad(cockpitScreenAt(0.12, -sw), cockpitScreenAt(0.12, sw), cockpitScreenAt(0.9, sw), cockpitScreenAt(0.9, -sw)),
-        glass,
+        this.screenGlass,
       ),
       false,
     );
@@ -234,8 +257,11 @@ export class BoatModel {
     const windowGeo = new THREE.ShapeGeometry(windowShape);
     windowGeo.rotateY(Math.PI / 2);
     for (const side of [-1, 1]) {
-      add(new THREE.Mesh(sideGeo, enclosureCloth), false).position.x = side * (e.halfWidth - 0.01);
-      add(new THREE.Mesh(windowGeo, clear), false).position.x = side * (e.halfWidth + 0.005);
+      const cloth = add(new THREE.Mesh(sideGeo, enclosureCloth), false);
+      cloth.position.x = side * (e.halfWidth - 0.01);
+      const window = add(new THREE.Mesh(windowGeo, clear), false);
+      window.position.x = side * (e.halfWidth + 0.005);
+      this.covers.push(cloth, window);
     }
     const backHeight = under - deckHeight;
     const backPanel = add(new THREE.Mesh(new THREE.PlaneGeometry(2 * e.halfWidth, backHeight), enclosureCloth), false);
@@ -245,6 +271,7 @@ export class BoatModel {
       false,
     );
     backWindow.position.set(0, deckHeight + 0.55 + (backHeight - 0.75) / 2, -aft + 0.01);
+    this.covers.push(backPanel, backWindow);
 
     // Guardrails, stanchions and bow pulpits.
     const railHeight = 0.6;
@@ -284,6 +311,14 @@ export class BoatModel {
 
     this.rig = new RigModel(spec, { spar, sailcloth, cover: canvas });
     this.hullGroup.add(this.rig.group);
+  }
+
+  /** Take the covers off and clear the windscreen for the view from the helm, or put them back. */
+  setCockpitView(on: boolean): void {
+    for (const cover of this.covers) cover.visible = !on;
+    this.screenGlass.opacity = on ? 0.18 : 1;
+    this.screenGlass.depthWrite = !on;
+    this.screenGlass.needsUpdate = true;
   }
 
   update(state: BoatState, telemetry: Telemetry, time: number): void {

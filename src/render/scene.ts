@@ -91,6 +91,13 @@ export class SceneView {
   /** Direction to the sun by day, the moon by night. */
   private readonly lightDirection = new THREE.Vector3();
   private readonly lastTarget = new THREE.Vector3();
+  /** Set while looking from the helm: the camera rides on this point on the boat. */
+  private cockpitEye: THREE.Object3D | null = null;
+  private readonly lookAround = { yaw: 0, pitch: -0.08 };
+  private readonly orbitOffset = new THREE.Vector3();
+  private readonly eyeQuaternion = new THREE.Quaternion();
+  private readonly lookQuaternion = new THREE.Quaternion();
+  private readonly lookEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 
   constructor(container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -158,6 +165,8 @@ export class SceneView {
     });
     this.scene.add(this.sun, this.sun.target);
 
+    this.listenForLookAround();
+
     window.addEventListener('resize', () => {
       this.camera.aspect = container.clientWidth / container.clientHeight;
       this.camera.updateProjectionMatrix();
@@ -212,8 +221,94 @@ export class SceneView {
     this.ocean.setSlick(map, centre, size);
   }
 
+  /**
+   * Look from a point on the boat (the helm) instead of orbiting it, or go back
+   * to orbiting where the camera was before.
+   */
+  setCockpitView(eye: THREE.Object3D | null): void {
+    if (eye && !this.cockpitEye) {
+      this.orbitOffset.copy(this.camera.position).sub(this.controls.target);
+      this.lookAround.yaw = 0;
+      this.lookAround.pitch = -0.08;
+      this.controls.enabled = false;
+      // Things in the cockpit are within arm's reach.
+      this.camera.near = 0.1;
+      // A tall phone screen sees only a narrow slice ahead, so start wider there.
+      if (this.camera.aspect < 1) this.camera.fov = 80;
+    } else if (!eye && this.cockpitEye) {
+      this.controls.enabled = true;
+      this.camera.near = 1;
+      this.camera.fov = 55;
+      this.camera.position.copy(this.controls.target).add(this.orbitOffset);
+      this.camera.lookAt(this.controls.target);
+    }
+    this.camera.updateProjectionMatrix();
+    this.cockpitEye = eye;
+  }
+
+  /** Drag to look around and scroll (or pinch) to zoom while in the cockpit view. */
+  private listenForLookAround(): void {
+    const element = this.renderer.domElement;
+    const pointers = new Map<number, { x: number; y: number }>();
+    let pinch = 0;
+    element.addEventListener('pointerdown', (e) => {
+      if (!this.cockpitEye) return;
+      element.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    });
+    element.addEventListener('pointermove', (e) => {
+      const last = pointers.get(e.pointerId);
+      if (!this.cockpitEye || !last) return;
+      if (pointers.size === 1) {
+        // Scale by the field of view so zoomed-in looking is finer.
+        const rate = (this.camera.fov / 55) * 0.005;
+        this.lookAround.yaw += (e.clientX - last.x) * rate;
+        this.lookAround.pitch = THREE.MathUtils.clamp(this.lookAround.pitch + (e.clientY - last.y) * rate, -1.3, 1.3);
+      }
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const distance = Math.hypot(a!.x - b!.x, a!.y - b!.y);
+        if (pinch) this.zoomCockpit(pinch / distance);
+        pinch = distance;
+      }
+    });
+    const release = (e: PointerEvent) => {
+      pointers.delete(e.pointerId);
+      pinch = 0;
+    };
+    element.addEventListener('pointerup', release);
+    element.addEventListener('pointercancel', release);
+    element.addEventListener(
+      'wheel',
+      (e) => {
+        if (!this.cockpitEye) return;
+        e.preventDefault();
+        this.zoomCockpit(Math.exp(e.deltaY * 0.001));
+      },
+      { passive: false },
+    );
+  }
+
+  private zoomCockpit(factor: number): void {
+    this.camera.fov = THREE.MathUtils.clamp(this.camera.fov * factor, 20, 80);
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Put the camera at the eye, facing where the boat faces, turned by the look-around angles. */
+  private placeInCockpit(eye: THREE.Object3D): void {
+    eye.updateWorldMatrix(true, false);
+    this.camera.position.setFromMatrixPosition(eye.matrixWorld);
+    eye.getWorldQuaternion(this.eyeQuaternion);
+    // Drag the world, as in street-view: dragging right turns the view left, dragging down looks up.
+    this.lookEuler.set(this.lookAround.pitch, this.lookAround.yaw, 0);
+    this.lookQuaternion.setFromEuler(this.lookEuler);
+    this.camera.quaternion.copy(this.eyeQuaternion).multiply(this.lookQuaternion);
+  }
+
   render(time: number): void {
-    this.controls.update();
+    if (this.cockpitEye) this.placeInCockpit(this.cockpitEye);
+    else this.controls.update();
     this.ocean.update(time, this.camera.position);
     this.sky.position.copy(this.camera.position);
     this.placeStars();

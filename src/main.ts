@@ -87,6 +87,15 @@ function setNight(value: boolean): void {
   document.body.classList.toggle('night', night);
 }
 nightButton.addEventListener('click', () => setNight(!night));
+
+let cockpitView = false;
+const viewButton = document.getElementById('view-toggle') as HTMLButtonElement;
+function setCockpitView(value: boolean): void {
+  cockpitView = value;
+  boat.setCockpitView(cockpitView);
+  view.setCockpitView(cockpitView ? boat.eye : null);
+  viewButton.textContent = cockpitView ? 'Orbit' : 'Helm';
+}
 const coastUrl = new URL('coast/forth', document.baseURI).href;
 loadTerrain(coastUrl)
   .then((loaded) => {
@@ -167,6 +176,7 @@ function handleInput(dt: number): void {
   if (keys.wasPressed('KeyT')) trail.line.visible = !trail.line.visible;
   if (keys.wasPressed('KeyN')) chart.toggleVisible();
   if (keys.wasPressed('KeyL')) setNight(!night);
+  if (keys.wasPressed('KeyK')) setCockpitView(!cockpitView);
   if (keys.wasPressed('KeyO')) chart.toggleOrientation();
   if (keys.wasPressed('Minus', 'NumpadSubtract')) chart.zoom(1);
   if (keys.wasPressed('Equal', 'NumpadAdd')) chart.zoom(-1);

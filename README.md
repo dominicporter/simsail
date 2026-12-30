@@ -38,9 +38,10 @@ cardinal buoy off Leith.
 | N | Show or hide the chart plotter |
 | − / + | Chart range out / in (⅛ to 8 nautical miles) |
 | O | Chart north-up or course-up |
+| K | View from the helm, or orbit the boat (also the Helm button) |
 | L | Day or night (also the Night button) |
 | P / R | Pause / reset |
-| Mouse | Drag to orbit, scroll to zoom |
+| Mouse | Drag to orbit (or look around from the helm), scroll to zoom |
 
 Wind speed, wind direction and time speed are set in the top-right panel.
 Add `?camera=x,y,z` to the URL to start the camera at a particular spot.
@@ -48,8 +49,8 @@ Add `?camera=x,y,z` to the URL to start the camera at a particular spot.
 ### On a phone or tablet
 
 Touch screens and narrow windows get a touch layout: hold-down buttons for the
-helm, mainsheet and genoa sheet, and Back genoa, along the bottom. **Chart**
-shows the chart plotter, and **☰** opens wind and time settings, the autopilot,
+helm, mainsheet and genoa sheet, and Back genoa, along the bottom. **Helm**
+puts you at the wheel, **Chart** shows the chart plotter, and **☰** opens wind and time settings, the autopilot,
 day/night, reset, and the other boat actions. Drag to look around and pinch to
 zoom. The buttons drive the same controls as the keyboard, so they behave
 identically. In landscape the sail panel is hidden for room.
@@ -111,6 +112,14 @@ to see the full table.
 
 The 3D model's shape comes from the same file (`snowgoose37EliteAppearance`),
 based on the sail plan and photos.
+
+## View from the helm
+
+Press K (or Helm) to stand at the wheel, on the starboard side behind the
+coachroof, with your eyes just under the hard top. The cloth sides and back of
+the enclosure come off so you can see out, and the windscreen goes clear. Drag
+to look around, and scroll or pinch to zoom; press K again to go back to
+orbiting the boat from where you left it.
 
 ## Night
 

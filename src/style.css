@@ -183,7 +183,7 @@ dd {
 .settings {
   top: 16px;
   right: 16px;
-  width: 230px;
+  width: 270px;
 }
 
 .settings label {
@@ -204,7 +204,7 @@ dd {
 .settings .inline {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .settings button,
@@ -220,7 +220,7 @@ dd {
 .autopilot {
   top: 200px;
   right: 16px;
-  width: 230px;
+  width: 270px;
 }
 
 .autopilot .pilot-row {
