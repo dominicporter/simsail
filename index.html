@@ -2,7 +2,8 @@
 <html lang="en-GB">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b1c27" />
     <title>simsail</title>
     <link rel="icon" href="data:," />
   </head>
@@ -12,6 +13,12 @@
     <div id="chart"></div>
     <div id="attribution"></div>
 
+    <div class="mobile-bar">
+      <button type="button" data-key="KeyN" title="Chart plotter">Chart</button>
+      <button type="button" id="menu-toggle" aria-expanded="false" aria-controls="menu" title="Menu">☰</button>
+    </div>
+
+    <div class="menu" id="menu">
     <div class="panel settings">
       <h2>Conditions</h2>
       <label>
@@ -48,6 +55,44 @@
         <button type="button" data-pilot-adjust="1">+1</button>
         <button type="button" data-pilot-adjust="10">+10</button>
       </div>
+    </div>
+
+    <div class="panel actions">
+      <h2>Boat</h2>
+      <div class="action-grid">
+        <button type="button" data-key="KeyM">Hoist / lower main</button>
+        <button type="button" data-key="KeyJ">Genoa in / out</button>
+        <button type="button" data-key="KeyZ">Reef main</button>
+        <button type="button" data-key="KeyX">Shake out reef</button>
+        <button type="button" data-key="KeyC">Centre helm</button>
+        <button type="button" data-key="KeyT">Track line</button>
+      </div>
+      <h2>Chart</h2>
+      <div class="action-grid">
+        <button type="button" data-key="Minus">Range out</button>
+        <button type="button" data-key="Equal">Range in</button>
+        <button type="button" data-key="KeyO">North / course up</button>
+        <button type="button" data-key="KeyP">Pause</button>
+      </div>
+      <p class="hint">Drag to look around, pinch to zoom. Hold the sheet and helm buttons; the helm stays where you leave it. With the autopilot on, the helm buttons change its course.</p>
+      <p class="hint" id="attribution-full"></p>
+    </div>
+    </div>
+
+    <div class="touch-bar">
+      <div class="touch-helm">
+        <button type="button" data-key="ArrowLeft" aria-label="Helm to port">◀</button>
+        <button type="button" data-key="ArrowRight" aria-label="Helm to starboard">▶</button>
+      </div>
+      <div class="touch-sheets">
+        <span>Main</span>
+        <button type="button" data-key="KeyS">Ease</button>
+        <button type="button" data-key="KeyW">Trim</button>
+        <span>Genoa</span>
+        <button type="button" data-key="KeyQ">Ease</button>
+        <button type="button" data-key="KeyE">Trim</button>
+      </div>
+      <button type="button" class="touch-back" data-key="KeyB">Back<br />genoa</button>
     </div>
 
     <div class="panel help">

@@ -29,14 +29,14 @@ export class Hud {
         <div class="big"><span data-f="speed">0.0</span><small>kn</small></div>
         <div class="label" data-f="speedLabel">Boat speed</div>
         <dl>
-          <dt>Position</dt><dd data-f="position"></dd>
+          <dt class="minor">Position</dt><dd class="minor" data-f="position"></dd>
           <dt>Heading</dt><dd data-f="heading"></dd>
           <dt>True wind</dt><dd data-f="tw"></dd>
           <dt>TWA</dt><dd data-f="twa"></dd>
-          <dt>Apparent</dt><dd data-f="aw"></dd>
+          <dt class="minor">Apparent</dt><dd class="minor" data-f="aw"></dd>
           <dt>VMG</dt><dd data-f="vmg"></dd>
-          <dt>Leeway</dt><dd data-f="leeway"></dd>
-          <dt>Heel</dt><dd data-f="heel"></dd>
+          <dt class="minor">Leeway</dt><dd class="minor" data-f="leeway"></dd>
+          <dt class="minor">Heel</dt><dd class="minor" data-f="heel"></dd>
           <dt>Rudder</dt><dd data-f="rudder"></dd>
         </dl>
       </div>

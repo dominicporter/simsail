@@ -19,6 +19,16 @@ export class Keyboard {
     target.addEventListener('blur', () => this.held.clear());
   }
 
+  /** Press a key from an on-screen button, as if it were the keyboard. */
+  virtualDown(code: string): void {
+    if (!this.held.has(code)) this.pressed.add(code);
+    this.held.add(code);
+  }
+
+  virtualUp(code: string): void {
+    this.held.delete(code);
+  }
+
   isHeld(...codes: string[]): boolean {
     return codes.some((c) => this.held.has(c));
   }

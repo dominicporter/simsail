@@ -17,6 +17,7 @@ import { formatLatLon, toLatLon } from './world/geo';
 import { applyGrounding, type Seabed } from './world/grounding';
 import { loadTerrain, type Terrain } from './world/terrain';
 import { ChartPlotter } from './ui/chartPlotter';
+import { isTouchLayout, setUpTouchControls } from './ui/touchControls';
 import { Hud } from './ui/hud';
 import { Keyboard } from './ui/input';
 import './style.css';
@@ -72,6 +73,8 @@ const seabed: Seabed = {
   heightAt: (east, north) => Math.max(terrain?.heightAt(east, north) ?? -Infinity, obstacles?.heightAt(east, north) ?? -Infinity),
 };
 const chart = new ChartPlotter(document.getElementById('chart')!);
+// On a phone the chart starts hidden to leave room for the view; the Chart button shows it.
+if (isTouchLayout()) chart.toggleVisible();
 const navigationLights = new NavigationLights(boat.root, spec);
 let night = false;
 const nightButton = document.getElementById('night') as HTMLButtonElement;
@@ -90,7 +93,9 @@ loadTerrain(coastUrl)
     terrain = loaded;
     chart.setTerrain(loaded);
     view.scene.add(buildLand(loaded));
-    document.getElementById('attribution')!.textContent = `${loaded.meta.attribution} Not for navigation.`;
+    const credit = `${loaded.meta.attribution} Not for navigation.`;
+    document.getElementById('attribution')!.textContent = credit;
+    document.getElementById('attribution-full')!.textContent = credit;
   })
   .catch((error: unknown) => console.error(error));
 loadFeatures(`${coastUrl}-features.json`)
@@ -105,6 +110,7 @@ loadFeatures(`${coastUrl}-features.json`)
   .catch((error: unknown) => console.error(error));
 const hud = new Hud(document.getElementById('hud')!);
 const keys = new Keyboard();
+setUpTouchControls(keys);
 
 // Wind and simulation settings.
 const windSpeedInput = document.getElementById('wind-speed') as HTMLInputElement;

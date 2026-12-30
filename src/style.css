@@ -365,3 +365,268 @@ dd {
 .night .chart canvas {
   filter: brightness(0.5) saturate(0.8);
 }
+
+/* ---------- Touch and small screens (body.touch-ui, set by touchControls.ts) ---------- */
+
+.menu {
+  display: contents;
+}
+
+.mobile-bar,
+.touch-bar,
+.actions {
+  display: none;
+}
+
+.touch-ui {
+  --gap: 8px;
+  --top: calc(env(safe-area-inset-top) + var(--gap));
+  --left: calc(env(safe-area-inset-left) + var(--gap));
+  --right: calc(env(safe-area-inset-right) + var(--gap));
+  --bottom: calc(env(safe-area-inset-bottom) + var(--gap));
+  --touch-height: 104px;
+}
+
+.touch-ui button,
+.touch-ui [data-key] {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.touch-ui .help,
+.touch-ui .dial,
+.touch-ui .minor {
+  display: none;
+}
+
+.touch-ui .panel {
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.touch-ui .instruments {
+  top: var(--top);
+  left: var(--left);
+  min-width: 0;
+}
+
+.touch-ui .instruments .big {
+  font-size: 30px;
+}
+
+.touch-ui .instruments .label {
+  margin-bottom: 4px;
+}
+
+.touch-ui .instruments dl {
+  gap: 0 10px;
+}
+
+/* Top-right: chart and menu buttons. */
+.touch-ui .mobile-bar {
+  display: flex;
+  gap: 6px;
+  position: fixed;
+  top: var(--top);
+  right: var(--right);
+}
+
+.mobile-bar button,
+.touch-bar button,
+.action-grid button {
+  background: var(--panel-bg);
+  color: var(--panel-text);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 14px;
+  backdrop-filter: blur(6px);
+}
+
+.mobile-bar button {
+  min-width: 44px;
+  height: 44px;
+  padding: 0 12px;
+}
+
+.touch-bar button.down,
+.action-grid button.down,
+.mobile-bar button.down {
+  background: rgba(255, 179, 71, 0.45);
+}
+
+/* Chart: smaller, under the top-right buttons. */
+.touch-ui .chart {
+  top: calc(var(--top) + 52px);
+  right: var(--right);
+  left: auto;
+  bottom: auto;
+  padding: 6px;
+}
+
+.touch-ui .chart canvas {
+  width: 190px !important;
+  height: 190px !important;
+}
+
+.touch-ui .chart-data {
+  grid-template-columns: auto 1fr auto 1fr;
+  font-size: 11px;
+}
+
+.touch-ui .chart-head,
+.touch-ui .chart-position {
+  font-size: 11px;
+}
+
+/* Sail state just above the touch controls. */
+.touch-ui .sails {
+  left: var(--left);
+  right: var(--right);
+  bottom: calc(var(--bottom) + var(--touch-height) + var(--gap));
+  width: auto;
+  padding: 6px 10px;
+}
+
+.touch-ui .sails .row {
+  grid-template-columns: 76px 1fr 72px;
+  gap: 8px;
+  margin: 1px 0;
+}
+
+/* Bottom: helm on the left, sheets in the middle, back the genoa on the right. */
+.touch-ui .touch-bar {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: var(--gap);
+  position: fixed;
+  left: var(--left);
+  right: var(--right);
+  bottom: var(--bottom);
+  height: var(--touch-height);
+}
+
+.touch-helm {
+  display: flex;
+  gap: 6px;
+}
+
+.touch-helm button {
+  width: 64px;
+  font-size: 24px;
+}
+
+.touch-sheets {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 6px;
+  align-items: center;
+  flex: 1;
+  max-width: 260px;
+}
+
+.touch-sheets span {
+  font-size: 12px;
+  color: var(--panel-text);
+  text-shadow: 0 0 4px rgba(0, 0, 0, 0.8);
+}
+
+.touch-sheets button {
+  height: 100%;
+}
+
+.touch-back {
+  width: 64px;
+  font-size: 12px !important;
+  line-height: 1.2;
+}
+
+/* The menu: conditions, autopilot and the other boat actions, in one scrolling column. */
+.touch-ui .menu {
+  display: none;
+}
+
+.touch-ui.menu-open .menu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  position: fixed;
+  top: calc(var(--top) + 52px);
+  right: var(--right);
+  bottom: calc(var(--bottom) + var(--touch-height) + var(--gap));
+  width: min(300px, calc(100vw - 2 * var(--gap)));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  z-index: 5;
+}
+
+.touch-ui .menu .panel {
+  position: static;
+  width: auto;
+  flex: none;
+}
+
+.touch-ui.menu-open .chart {
+  display: none;
+}
+
+.touch-ui .actions {
+  display: block;
+}
+
+.action-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.action-grid button {
+  min-height: 40px;
+  font-size: 12px;
+}
+
+.actions .hint {
+  margin: 4px 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* A one-line credit in the gap under the controls; the full one is in the menu. */
+.touch-ui #attribution {
+  bottom: env(safe-area-inset-bottom);
+  max-width: calc(100vw - 16px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 8px;
+  line-height: 8px;
+}
+
+/* Landscape phones: too short for the sail panel above the controls. */
+@media (max-height: 520px) {
+  .touch-ui {
+    --touch-height: 84px;
+  }
+
+  .touch-ui .sails {
+    display: none;
+  }
+
+  .touch-ui .instruments .big {
+    font-size: 24px;
+  }
+
+  .touch-ui .chart canvas {
+    width: 150px !important;
+    height: 150px !important;
+  }
+
+  .touch-ui .chart-data,
+  .touch-ui .chart-position {
+    display: none;
+  }
+}

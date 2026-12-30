@@ -45,6 +45,15 @@ cardinal buoy off Leith.
 Wind speed, wind direction and time speed are set in the top-right panel.
 Add `?camera=x,y,z` to the URL to start the camera at a particular spot.
 
+### On a phone or tablet
+
+Touch screens and narrow windows get a touch layout: hold-down buttons for the
+helm, mainsheet and genoa sheet, and Back genoa, along the bottom. **Chart**
+shows the chart plotter, and **☰** opens wind and time settings, the autopilot,
+day/night, reset, and the other boat actions. Drag to look around and pinch to
+zoom. The buttons drive the same controls as the keyboard, so they behave
+identically. In landscape the sail panel is hidden for room.
+
 ### Tacking and getting out of irons
 
 Like the real boat, the Snowgoose is a little slow through the wind: long shallow keels, the mast well aft and a lot of windage. To tack reliably:
