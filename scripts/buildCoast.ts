@@ -7,6 +7,8 @@
  * - Harbour structures and sea marks: OpenStreetMap breakwaters, piers, quays
  *   and groynes, and the seamark tags OpenSeaMap renders (buoys, beacons,
  *   lights), also from Overpass.
+ * - Buildings: OpenStreetMap building footprints within BUILDING_REACH of
+ *   the coastline, with their height or number of storeys where tagged.
  * - Heights: AWS Terrain Tiles in Terrarium format (Mapzen; sources include
  *   SRTM, EU-DEM and GEBCO), zoom 12, about 21 m per pixel at 56°N.
  *
@@ -26,6 +28,7 @@ import { PNG } from 'pngjs';
 import { toLatLon, toLocal, type LatLon } from '../src/world/geo';
 import { distanceToLine, insidePolygon, type Features, type Light, type SeaMark, type Structure, type StructureKind } from '../src/world/features';
 import type { TerrainMeta } from '../src/world/terrain';
+import { BuildingKind, encodeBuildings, signedArea, type Building, type Roof } from '../src/world/buildings';
 
 interface Region {
   name: string;
@@ -326,6 +329,116 @@ async function features(region: Region): Promise<Features> {
   return result;
 }
 
+/** How far inland buildings are kept, m: about as far as they show from the water. */
+const BUILDING_REACH = 500;
+
+const KINDS: Record<string, BuildingKind> = {
+  house: BuildingKind.House, detached: BuildingKind.House, semidetached_house: BuildingKind.House,
+  bungalow: BuildingKind.House, terrace: BuildingKind.House, farm: BuildingKind.House, cottage: BuildingKind.House,
+  residential: BuildingKind.Residential, apartments: BuildingKind.Residential, flats: BuildingKind.Residential,
+  dormitory: BuildingKind.Residential, hotel: BuildingKind.Commercial,
+  commercial: BuildingKind.Commercial, retail: BuildingKind.Commercial, office: BuildingKind.Commercial,
+  supermarket: BuildingKind.Commercial, kiosk: BuildingKind.Small,
+  industrial: BuildingKind.Industrial, warehouse: BuildingKind.Industrial, hangar: BuildingKind.Industrial,
+  storage_tank: BuildingKind.Industrial, manufacture: BuildingKind.Industrial, service: BuildingKind.Small,
+  church: BuildingKind.Landmark, cathedral: BuildingKind.Landmark, chapel: BuildingKind.Landmark,
+  castle: BuildingKind.Landmark, civic: BuildingKind.Landmark, public: BuildingKind.Landmark,
+  school: BuildingKind.Landmark, university: BuildingKind.Landmark, college: BuildingKind.Landmark,
+  hospital: BuildingKind.Landmark, government: BuildingKind.Landmark, tower: BuildingKind.Landmark,
+  garage: BuildingKind.Small, garages: BuildingKind.Small, shed: BuildingKind.Small, hut: BuildingKind.Small,
+  cabin: BuildingKind.Small, carport: BuildingKind.Small, roof: BuildingKind.Small, boathouse: BuildingKind.Small,
+  greenhouse: BuildingKind.Small, toilets: BuildingKind.Small, beach_hut: BuildingKind.Small,
+};
+
+/** Typical wall heights where a building has no height or storeys tagged, m. */
+const DEFAULT_HEIGHT: Record<BuildingKind, number> = {
+  [BuildingKind.House]: 6,
+  [BuildingKind.Residential]: 12,
+  [BuildingKind.Commercial]: 9,
+  [BuildingKind.Industrial]: 9,
+  [BuildingKind.Landmark]: 12,
+  [BuildingKind.Small]: 2.8,
+  [BuildingKind.Other]: 6,
+};
+
+/** Drops corners that lie within `tolerance` of the line between their neighbours (Douglas–Peucker). */
+function simplify(points: [number, number][], tolerance: number): [number, number][] {
+  if (points.length <= 4) return points;
+  const keep = new Uint8Array(points.length);
+  keep[0] = 1;
+  keep[points.length - 1] = 1;
+  const stack: [number, number][] = [[0, points.length - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop()!;
+    let worst = -1;
+    let index = -1;
+    for (let k = a + 1; k < b; k++) {
+      const d = distanceToLine([points[a]!, points[b]!], points[k]![0], points[k]![1]);
+      if (d > worst) {
+        worst = d;
+        index = k;
+      }
+    }
+    if (index >= 0 && worst > tolerance) {
+      keep[index] = 1;
+      stack.push([a, index], [index, b]);
+    }
+  }
+  return points.filter((_, k) => keep[k]);
+}
+
+function building(region: Region, element: Element, tags: Record<string, string>): Building | undefined {
+  const geometry = element.geometry;
+  if (!geometry || geometry.length < 4) return undefined;
+  let points = geometry.map((p) => {
+    const { east, north } = toLocal(region.origin, p);
+    return [east, north] as [number, number];
+  });
+  const first = points[0]!;
+  const last = points[points.length - 1]!;
+  if (first[0] !== last[0] || first[1] !== last[1]) return undefined;
+  // Split the ring at its far side so simplifying keeps both halves.
+  const middle = Math.floor(points.length / 2);
+  points = [...simplify(points.slice(0, middle + 1), 0.4), ...simplify(points.slice(middle), 0.4).slice(1)];
+  points.pop();
+  if (points.length < 3 || points.length > 255) return undefined;
+  const area = Math.abs(signedArea(points));
+  if (area < 8) return undefined;
+
+  let kind = KINDS[tags.building!] ?? BuildingKind.Other;
+  if (kind === BuildingKind.Other && area > 1500) kind = BuildingKind.Industrial;
+  if (kind === BuildingKind.Other && area < 25) kind = BuildingKind.Small;
+  const levels = number(tags['building:levels']);
+  const roofHeight = number(tags['roof:height']) ?? 0;
+  const tagged = number(tags.height);
+  let height = tagged !== undefined ? tagged - roofHeight : levels !== undefined ? levels * 3 + 0.5 : DEFAULT_HEIGHT[kind];
+  height = Math.max(2, Math.min(150, height));
+  const shape = tags['roof:shape'];
+  const roof: Roof = shape === 'flat' ? 'flat' : shape && shape !== 'flat' ? 'pitched' : 'auto';
+  return { kind, height: Math.round(height * 10) / 10, roof, points };
+}
+
+async function buildings(region: Region): Promise<Building[]> {
+  const { south, west, north, east } = region;
+  const query =
+    `[out:json][timeout:300];way["natural"="coastline"](${south},${west},${north},${east})->.coast;` +
+    `way(around.coast:${BUILDING_REACH})["building"];out tags geom;`;
+  const data = await cached(`buildings-${region.file}.json`, () =>
+    download('https://overpass-api.de/api/interpreter', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ data: query }).toString(),
+    }),
+  );
+  const out: Building[] = [];
+  for (const element of (JSON.parse(data.toString()) as { elements: Element[] }).elements) {
+    const b = building(region, element, element.tags ?? {});
+    if (b) out.push(b);
+  }
+  console.log(`buildings: ${out.length}`);
+  return out;
+}
+
 /**
  * The coastline usually runs round the outside of breakwaters and piers, so
  * on the coarse grid they would bulk up into wide strips of land. Cut them
@@ -354,6 +467,7 @@ function carveStructures(mask: Uint8Array, structures: Structure[], west: number
 async function build(region: Region): Promise<void> {
   const ways = await coastline(region);
   const harbour = await features(region);
+  const houses = await buildings(region);
   const elevation = await Elevation.load(region);
 
   const sw = toLocal(region.origin, { lat: region.south, lon: region.west });
@@ -406,12 +520,13 @@ async function build(region: Region): Promise<void> {
     west,
     south,
     scale: SCALE,
-    attribution: 'Coastline and sea marks © OpenStreetMap contributors (ODbL). Elevation: Mapzen Terrain Tiles (SRTM, EU-DEM, GEBCO).',
+    attribution: 'Coastline, buildings and sea marks © OpenStreetMap contributors (ODbL). Elevation: Mapzen Terrain Tiles (SRTM, EU-DEM, GEBCO).',
   };
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, `${region.file}.json`), JSON.stringify(meta, null, 2) + '\n');
   writeFileSync(join(outDir, `${region.file}.bin`), Buffer.from(heights.buffer));
   writeFileSync(join(outDir, `${region.file}-features.json`), JSON.stringify(harbour) + '\n');
+  writeFileSync(join(outDir, `${region.file}-buildings.bin`), encodeBuildings(houses));
   console.log(`${region.name}: ${cols}×${rows} at ${cell} m, ${((100 * landCells) / (cols * rows)).toFixed(0)}% land`);
 }
 

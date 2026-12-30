@@ -10,5 +10,5 @@
   "west": -13960,
   "south": -7200,
   "scale": 0.1,
-  "attribution": "Coastline and sea marks © OpenStreetMap contributors (ODbL). Elevation: Mapzen Terrain Tiles (SRTM, EU-DEM, GEBCO)."
+  "attribution": "Coastline, buildings and sea marks © OpenStreetMap contributors (ODbL). Elevation: Mapzen Terrain Tiles (SRTM, EU-DEM, GEBCO)."
 }

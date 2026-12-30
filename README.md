@@ -220,6 +220,12 @@ credits). The app loads those two files and makes no other requests.
   outlined or along their centre lines with typical widths and heights. They
   are cut out of the land grid (the coastline usually runs round them) and
   drawn as stone walls, and the boat stops against them.
+- **Buildings**: OpenStreetMap footprints within 500 m of the shore (about
+  38,000), at their tagged height or number of storeys where OSM has one, and
+  otherwise a typical height for the kind of building. Small four-cornered
+  buildings get a ridged roof; walls and roofs are coloured from local
+  materials (sandstone, harling, slate, pantiles). They are built in 1.5 km
+  tiles as you come near.
 - **The Forth bridges**: the Forth Bridge, Forth Road Bridge and Queensferry
   Crossing, placed from their piers, towers and abutments in OpenStreetMap
   and modelled from their published dimensions (`src/world/forthBridges.ts`,

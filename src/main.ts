@@ -8,11 +8,13 @@ import { BoatModel } from './render/boatModel';
 import { SceneView } from './render/scene';
 import { Trail } from './render/trail';
 import { WakeField, catamaranSlick, catamaranWakeEmitters } from './render/wake';
+import { Buildings } from './render/buildings';
 import { ForthBridges } from './render/forthBridges';
 import { buildHarbourStructures } from './render/harbour';
 import { buildLand } from './render/land';
 import { NavigationLights } from './render/navigationLights';
 import { SeaMarks } from './render/seaMarks';
+import { loadBuildings } from './world/buildings';
 import { loadFeatures, Obstacles } from './world/features';
 import { bridgeChartLines, bridgeObstacles, hangsFromBridge } from './world/forthBridges';
 import { formatLatLon, toLatLon } from './world/geo';
@@ -97,6 +99,7 @@ const bridgePiers = bridgeObstacles();
 const bridgeSupports = new Obstacles(bridgePiers);
 let seaMarks: SeaMarks | null = null;
 let bridges: ForthBridges | null = null;
+let buildings: Buildings | null = null;
 let aground = false;
 const seabed: Seabed = {
   heightAt: (east, north) =>
@@ -161,6 +164,12 @@ loadTerrain(coastUrl)
     bridges = new ForthBridges((east, north) => loaded.heightAt(east, north));
     bridges.setNight(night);
     view.scene.add(bridges.root);
+    loadBuildings(`${coastUrl}-buildings.bin`)
+      .then((loadedBuildings) => {
+        buildings = new Buildings(loadedBuildings, (east, north) => loaded.heightAt(east, north));
+        view.scene.add(buildings.root);
+      })
+      .catch((error: unknown) => console.error(error));
     const credit = `${loaded.meta.attribution} Not for navigation.`;
     document.getElementById('attribution')!.textContent = credit;
     document.getElementById('attribution-full')!.textContent = credit;
@@ -338,6 +347,7 @@ function frame(timestamp: number): void {
   view.setSea(sea);
   boat.update(state, telemetry, state.time, sea);
   seaMarks?.update(state.time, view.camera.position, sea);
+  buildings?.update(view.camera.position);
   navigationLights.update(view.camera.position);
   chart.update(state, frameDt);
   trail.add(state.east, -state.north);
