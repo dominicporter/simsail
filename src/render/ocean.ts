@@ -1,17 +1,18 @@
 import * as THREE from 'three';
-import { PREPARED_WAVES } from './waves';
+import { WAVE_COUNT, type SeaState } from '../world/seaState';
 
 const vertexShader = /* glsl */ `
-  #define WAVE_COUNT ${PREPARED_WAVES.length}
+  #define WAVE_COUNT ${WAVE_COUNT}
   uniform float uTime;
   uniform float uAmp[WAVE_COUNT];
   uniform float uK[WAVE_COUNT];
-  uniform float uOmega[WAVE_COUNT];
   uniform float uPhase[WAVE_COUNT];
   uniform vec2 uDir[WAVE_COUNT];
   uniform float uCell;
   uniform float uEvenRadius;
+  uniform float uChop;
   varying vec3 vWorld;
+  varying vec2 vWave;
 
   void main() {
     vec4 world = modelMatrix * vec4(position, 1.0);
@@ -19,27 +20,36 @@ const vertexShader = /* glsl */ `
     // per wavelength), and only where the grid is still even; beyond that it
     // coarsens towards the horizon. The fragment shader shades every wave.
     float height = 0.0;
+    vec2 shift = vec2(0.0);
     float nearby = 1.0 - smoothstep(0.6 * uEvenRadius, 0.95 * uEvenRadius, length(world.xz - cameraPosition.xz));
     for (int i = 0; i < WAVE_COUNT; i++) {
       float wavelength = 6.2831853 / uK[i];
       float resolvable = smoothstep(2.5 * uCell, 4.0 * uCell, wavelength);
-      float theta = uK[i] * dot(uDir[i], world.xz) - uOmega[i] * uTime + uPhase[i];
+      float theta = uK[i] * dot(uDir[i], world.xz) - uPhase[i];
       height += uAmp[i] * resolvable * sin(theta);
+      // Water moves towards each crest (Gerstner waves): sharp crests, flat troughs.
+      shift += uChop * uAmp[i] * resolvable * cos(theta) * uDir[i];
     }
+    // The fragment shader works out the waves at the undisplaced position, so they line up.
+    vWave = world.xz;
     world.y += height * nearby;
+    world.xz += shift * nearby;
     vWorld = world.xyz;
     gl_Position = projectionMatrix * viewMatrix * world;
   }
 `;
 
 const fragmentShader = /* glsl */ `
-  #define WAVE_COUNT ${PREPARED_WAVES.length}
+  #define WAVE_COUNT ${WAVE_COUNT}
   uniform float uTime;
   uniform float uAmp[WAVE_COUNT];
   uniform float uK[WAVE_COUNT];
-  uniform float uOmega[WAVE_COUNT];
   uniform float uPhase[WAVE_COUNT];
   uniform vec2 uDir[WAVE_COUNT];
+  uniform float uHs;
+  uniform float uChop;
+  uniform float uWhitecaps;
+  uniform float uRipples;
   uniform vec3 uSunDirection;
   uniform vec3 uSunColour;
   uniform float uLight;
@@ -54,6 +64,7 @@ const fragmentShader = /* glsl */ `
   uniform vec2 uSlickCentre;
   uniform float uSlickSize;
   varying vec3 vWorld;
+  varying vec2 vWave;
 
   float hash(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
@@ -82,16 +93,21 @@ const fragmentShader = /* glsl */ `
   void main() {
     // Wave normal per pixel. Each wave fades once a pixel covers more than a
     // quarter of its wavelength, so distant water doesn't alias into moiré.
-    vec2 footprint2 = fwidth(vWorld.xz);
+    vec2 footprint2 = fwidth(vWave);
     float footprint = max(footprint2.x, footprint2.y);
     vec2 slope = vec2(0.0);
+    float height = 0.0;
+    float pinch = 0.0;
     for (int i = 0; i < WAVE_COUNT; i++) {
       float wavelength = 6.2831853 / uK[i];
       float visible = 1.0 - smoothstep(0.12 * wavelength, 0.3 * wavelength, footprint);
-      float theta = uK[i] * dot(uDir[i], vWorld.xz) - uOmega[i] * uTime + uPhase[i];
+      float theta = uK[i] * dot(uDir[i], vWave) - uPhase[i];
       slope += visible * uAmp[i] * uK[i] * cos(theta) * uDir[i];
+      height += visible * uAmp[i] * sin(theta);
+      pinch += visible * uChop * uAmp[i] * uK[i] * sin(theta);
     }
-    vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
+    // Gerstner normal: the crests, squeezed together, are steeper than the troughs.
+    vec3 n = normalize(vec3(-slope.x, max(1.0 - pinch, 0.25), -slope.y));
 
     // Small ripples everywhere, so the sun reflects as glitter rather than smooth streaks.
     vec2 rippleUv = vWorld.xz * 1.7 + vec2(uTime * 0.6, uTime * 0.45);
@@ -105,7 +121,7 @@ const fragmentShader = /* glsl */ `
     if (all(greaterThan(slickUv, vec2(0.0))) && all(lessThan(slickUv, vec2(1.0)))) {
       slick = clamp(texture2D(uSlickMap, slickUv).r, 0.0, 1.0);
     }
-    n = normalize(n + vec3(microGrad.x, 0.0, microGrad.y) * 0.9 * distanceFade * (1.0 - 0.85 * slick));
+    n = normalize(n + vec3(microGrad.x, 0.0, microGrad.y) * 0.9 * uRipples * distanceFade * (1.0 - 0.85 * slick));
 
     // Wake: churned water behind the hulls (r), crests at the edges of the wake (g), and boat speed (b).
     vec2 wakeUv = vec2((vWorld.x - uWakeCentre.x) / uWakeSize + 0.5, (uWakeCentre.y - vWorld.z) / uWakeSize + 0.5);
@@ -135,6 +151,24 @@ const fragmentShader = /* glsl */ `
                        fbm(p * 2.0 + vec2(0.0, e) + uTime * 0.3) - fbm(p * 2.0 - vec2(0.0, e) + uTime * 0.3));
       float roughness = churn * (0.6 + 0.8 * pace) + crest * 0.8;
       n = normalize(n + vec3(grad.x, 0.0, grad.y) * roughness * 3.0);
+    }
+
+    // Whitecaps: the highest crests break, more of them as the wind rises, broken
+    // up by noise. Far off, where single crests are smaller than a pixel, the sea
+    // just looks a little paler.
+    if (uWhitecaps > 0.0) {
+      float crestness = height / max(uHs * 0.5, 0.05);
+      vec2 p = vWave;
+      float breakup = fbm(p * 0.5 + vec2(uTime * 0.06, -uTime * 0.05));
+      float threshold = 1.3 - 0.8 * uWhitecaps;
+      float cap = smoothstep(threshold, threshold + 0.12, crestness + (breakup - 0.5) * 0.9);
+      // Only some stretches of each crest break: patches a few metres across,
+      // mostly solid white with ragged edges.
+      float patches = smoothstep(0.46, 0.6, fbm(p * 0.22 + vec2(17.0, 5.0) + uTime * 0.03));
+      float texture = smoothstep(0.25, 0.5, fbm(p * 2.5 - uTime * 0.25));
+      cap *= patches * (0.55 + 0.45 * texture);
+      float far = smoothstep(0.8, 5.0, footprint);
+      foam = max(foam, mix(cap, 0.08 * uWhitecaps, far) * clamp(uWhitecaps * 3.0, 0.0, 1.0));
     }
 
     vec3 view = normalize(cameraPosition - vWorld);
@@ -207,11 +241,14 @@ export class Ocean {
       fragmentShader,
       uniforms: {
         uTime: { value: 0 },
-        uAmp: { value: PREPARED_WAVES.map((w) => w.amplitude) },
-        uK: { value: PREPARED_WAVES.map((w) => w.k) },
-        uOmega: { value: PREPARED_WAVES.map((w) => w.omega) },
-        uPhase: { value: PREPARED_WAVES.map((w) => w.phase) },
-        uDir: { value: PREPARED_WAVES.map((w) => new THREE.Vector2(w.dx, w.dz)) },
+        uAmp: { value: new Array<number>(WAVE_COUNT).fill(0) },
+        uK: { value: new Array<number>(WAVE_COUNT).fill(1) },
+        uPhase: { value: new Array<number>(WAVE_COUNT).fill(0) },
+        uDir: { value: Array.from({ length: WAVE_COUNT }, () => new THREE.Vector2(1, 0)) },
+        uHs: { value: 0 },
+        uChop: { value: 0 },
+        uWhitecaps: { value: 0 },
+        uRipples: { value: 1 },
         uSunDirection: { value: sunDirection.clone().normalize() },
         uSunColour: { value: new THREE.Color(0.9, 0.855, 0.765) },
         uLight: { value: 1 },
@@ -258,6 +295,25 @@ export class Ocean {
     u.uSlickMap!.value = map;
     u.uSlickCentre!.value = centre;
     u.uSlickSize!.value = size;
+  }
+
+  /** Copy the current waves into the shader. */
+  setSea(sea: SeaState): void {
+    const u = this.material.uniforms;
+    const amp = u.uAmp!.value as number[];
+    const k = u.uK!.value as number[];
+    const phase = u.uPhase!.value as number[];
+    const dir = u.uDir!.value as THREE.Vector2[];
+    for (let i = 0; i < WAVE_COUNT; i++) {
+      amp[i] = sea.amplitude[i]!;
+      k[i] = sea.wavenumber[i]!;
+      phase[i] = sea.phase[i]!;
+      dir[i]!.set(sea.dirX[i]!, sea.dirZ[i]!);
+    }
+    u.uHs!.value = sea.height;
+    u.uChop!.value = sea.chop;
+    u.uWhitecaps!.value = sea.whitecaps;
+    u.uRipples!.value = sea.ripples;
   }
 
   update(time: number, centre: THREE.Vector3): void {

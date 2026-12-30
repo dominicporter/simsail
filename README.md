@@ -44,7 +44,9 @@ cardinal buoy off Leith.
 | Mouse | Drag to orbit (or look around from the helm), scroll to zoom |
 
 Wind speed, wind direction and time speed are set in the top-right panel.
-Add `?camera=x,y,z` to the URL to start the camera at a particular spot.
+Add `?camera=x,y,z` to the URL to start the camera at a particular spot, and
+`?wind=knots,direction` (e.g. `?wind=25,60`) to start in that wind with the sea
+already built.
 
 ### On a phone or tablet
 
@@ -121,6 +123,30 @@ the enclosure come off so you can see out, and the windscreen goes clear. Look u
 through the clear panel in the hard top to watch the mainsail. Drag
 to look around, and scroll or pinch to zoom; press K again to go back to
 orbiting the boat from where you left it.
+
+## Sea state
+
+The waves come from the wind. The wind speed and the fetch (the open water
+upwind of the boat, measured from the coastline data over radials within 45° of
+the wind) give the significant wave height and peak period from the standard
+fetch-limited growth curves (JONSWAP, as in the Shore Protection Manual),
+capped at a fully developed sea. 15 knots across the 10 km of the Forth from
+Fife builds about 0.4 m at 2.7 s; a 28 knot easterly with 80 km of fetch builds
+about 2 m at 6.5 s. Beyond the charted area the fetch is taken as 300 km of open
+sea.
+
+A JONSWAP spectrum spreads that energy over 16 wave components travelling
+within about 45° of downwind, so the crests are short and cross each other, and
+the water moves towards the crests (Gerstner waves) so they are sharper than the
+troughs. Whitecaps start around Force 3 and spread as the wind rises; in light
+airs the surface goes glassy. When the wind changes the sea builds or dies down
+over a minute or two rather than at once. The boat rides on the water under the
+ends of both hulls, so it pitches and rolls to waves of its own length and
+shrugs off short chop. The Waves row on the instruments shows the height,
+period and fetch.
+
+The waves only affect how the boat moves on screen: the sailing physics still
+treats the water as flat, so there is no added resistance or surfing yet.
 
 ## Night
 

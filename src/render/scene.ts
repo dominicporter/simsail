@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { Ocean } from './ocean';
+import type { SeaState } from '../world/seaState';
 
 interface Look {
   fog: number;
@@ -215,6 +216,10 @@ export class SceneView {
 
   setWake(map: THREE.Texture, centre: THREE.Vector2, size: number): void {
     this.ocean.setWake(map, centre, size);
+  }
+
+  setSea(sea: SeaState): void {
+    this.ocean.setSea(sea);
   }
 
   setSlick(map: THREE.Texture, centre: THREE.Vector2, size: number): void {

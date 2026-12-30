@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { SeaMark } from '../world/features';
 import { isLit, lightPhase, rhythm, type Rhythm } from '../world/lightRhythm';
 import { lightSprite, setSpriteNight } from './glow';
-import { sampleWaves } from './waves';
+import type { SeaState } from '../world/seaState';
 
 const NAUTICAL_MILE = 1852;
 
@@ -324,10 +324,10 @@ export class SeaMarks {
     }
   }
 
-  update(time: number, camera: THREE.Vector3): void {
+  update(time: number, camera: THREE.Vector3, sea: SeaState): void {
     for (const p of this.placed) {
       if (p.floats) {
-        const waves = sampleWaves(p.x, p.z, time);
+        const waves = sea.sample(p.x, p.z);
         p.object.position.y = waves.height;
         p.object.rotation.set(Math.atan(waves.slopeZ) * 0.7, 0, -Math.atan(waves.slopeX) * 0.7);
       }

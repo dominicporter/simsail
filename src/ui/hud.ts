@@ -38,6 +38,7 @@ export class Hud {
           <dt class="minor">Leeway</dt><dd class="minor" data-f="leeway"></dd>
           <dt class="minor">Heel</dt><dd class="minor" data-f="heel"></dd>
           <dt>Rudder</dt><dd data-f="rudder"></dd>
+          <dt class="minor">Waves</dt><dd class="minor" data-f="sea"></dd>
         </dl>
       </div>
       <div class="panel dial">
@@ -73,11 +74,12 @@ export class Hud {
     paused: boolean,
     pilot: Autopilot,
     pilotMode: Exclude<AutopilotMode, 'off'>,
-    place: { position: string; aground: boolean },
+    place: { position: string; aground: boolean; sea: string },
   ): void {
     this.updatePilot(pilot, pilotMode);
     const f = this.fields;
     f.position!.textContent = place.position || '–';
+    f.sea!.textContent = place.sea;
     f.speed!.textContent = knots(t.boatSpeed).toFixed(1);
     f.speedLabel!.textContent = state.u < -0.05 ? 'Boat speed (going astern)' : 'Boat speed';
     f.heading!.textContent = bearing(state.heading);

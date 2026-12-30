@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { SeaState } from '../world/seaState';
 import type { BoatAppearance } from '../boats/appearance';
 import type { BoatState, Telemetry } from '../physics/boat';
 import type { BoatSpec } from '../physics/boatSpec';
@@ -12,7 +13,6 @@ import {
   sheerPoint,
 } from './hullGeometry';
 import { RigModel } from './rig';
-import { sampleWaves } from './waves';
 
 /**
  * Catamaran model built from the boat spec and its appearance data.
@@ -30,6 +30,9 @@ export class BoatModel {
   private wheel!: THREE.Group;
   /** Where a person standing at the helm has their eyes, for the cockpit view. */
   readonly eye = new THREE.Object3D();
+  /** Fore-and-aft distance from the middle to where the hulls ride on the water, and half the hull spacing, m. */
+  private readonly hullReach: number;
+  private readonly halfSpacing: number;
   /** The cloth covers and their windows, which come off for the cockpit view. */
   private readonly covers: THREE.Object3D[] = [];
   private screenGlass!: THREE.MeshStandardMaterial;
@@ -39,6 +42,8 @@ export class BoatModel {
     this.root.add(this.hullGroup);
     const { colours } = look;
     const halfSpacing = spec.hull.spacing / 2;
+    this.halfSpacing = halfSpacing;
+    this.hullReach = spec.loa * 0.38;
     const deckHeight = spec.rig.deckHeight;
 
     const hullSkin = new THREE.MeshStandardMaterial({
@@ -355,20 +360,30 @@ export class BoatModel {
     this.screenGlass.needsUpdate = true;
   }
 
-  update(state: BoatState, telemetry: Telemetry, time: number): void {
+  update(state: BoatState, telemetry: Telemetry, time: number, sea: SeaState): void {
     const x = state.east;
     const z = -state.north;
-    const waves = sampleWaves(x, z, time);
-
-    this.root.position.set(x, waves.height * 0.8, z);
-    this.root.rotation.set(0, -state.heading, 0);
-
-    // Wave slope along and across the boat, for visual pitch and roll only.
     const sinH = Math.sin(state.heading);
     const cosH = Math.cos(state.heading);
-    const slopeForward = waves.slopeX * sinH - waves.slopeZ * cosH;
-    const slopeStarboard = waves.slopeX * cosH + waves.slopeZ * sinH;
-    this.hullGroup.rotation.set(Math.atan(slopeForward) * 0.6, 0, -state.heel + Math.atan(slopeStarboard) * 0.3);
+
+    // The water under the bow and stern of each hull: the boat rides on the
+    // average, so waves much shorter than the boat barely move it.
+    const reach = this.hullReach;
+    const halfSpacing = this.halfSpacing;
+    const at = (forward: number, starboard: number) =>
+      sea.sample(x + forward * sinH + starboard * cosH, z - forward * cosH + starboard * sinH).height;
+    const portBow = at(reach, -halfSpacing);
+    const portStern = at(-reach, -halfSpacing);
+    const starboardBow = at(reach, halfSpacing);
+    const starboardStern = at(-reach, halfSpacing);
+    const heave = (portBow + portStern + starboardBow + starboardStern) / 4;
+    const pitch = Math.atan((portBow + starboardBow - portStern - starboardStern) / (4 * reach));
+    const roll = Math.atan((starboardBow + starboardStern - portBow - portStern) / (4 * halfSpacing));
+
+    this.root.position.set(x, heave, z);
+    this.root.rotation.set(0, -state.heading, 0);
+    // Bow up is a positive rotation about x; starboard side up rolls the boat to port.
+    this.hullGroup.rotation.set(pitch, 0, -state.heel + roll);
 
     this.rig.update(state, telemetry, time);
     for (const rudder of this.rudders) rudder.rotation.y = telemetry.rudder;

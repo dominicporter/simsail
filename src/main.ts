@@ -16,6 +16,7 @@ import { loadFeatures, Obstacles } from './world/features';
 import { formatLatLon, toLatLon } from './world/geo';
 import { applyGrounding, type Seabed } from './world/grounding';
 import { loadTerrain, type Terrain } from './world/terrain';
+import { effectiveFetch, OPEN_SEA_FETCH, SeaState } from './world/seaState';
 import { ChartPlotter } from './ui/chartPlotter';
 import { isTouchLayout, setUpTouchControls } from './ui/touchControls';
 import { Hud } from './ui/hud';
@@ -96,10 +97,31 @@ function setCockpitView(value: boolean): void {
   view.setCockpitView(cockpitView ? boat.eye : null);
   viewButton.textContent = cockpitView ? 'Orbit' : 'Helm';
 }
+// The sea builds with the wind over the open water upwind of the boat.
+const sea = new SeaState();
+const seaFrom = { east: NaN, north: NaN, windFrom: NaN, windSpeed: NaN };
+/** Measure the fetch again once the boat has moved or the wind has changed. */
+function updateSea(settle = false): void {
+  const moved = Math.hypot(state.east - seaFrom.east, state.north - seaFrom.north);
+  const windChanged = wind.fromDirection !== seaFrom.windFrom || wind.speed !== seaFrom.windSpeed;
+  if (!settle && !windChanged && moved < 250) return;
+  // Until the coastline loads, assume a typical firth-sized fetch.
+  const fetch = terrain ? effectiveFetch(terrain, state.east, state.north, wind.fromDirection) : 20_000;
+  Object.assign(seaFrom, { east: state.east, north: state.north, windFrom: wind.fromDirection, windSpeed: wind.speed });
+  sea.setWind(wind.speed, wind.fromDirection, fetch);
+  if (settle) sea.settle();
+}
+function describeSea(): string {
+  if (sea.height < 0.05) return 'calm';
+  const fetch = sea.fetch >= OPEN_SEA_FETCH ? 'open sea' : `fetch ${(sea.fetch / 1000).toFixed(sea.fetch < 10_000 ? 1 : 0)} km`;
+  return `${sea.height.toFixed(1)} m, ${sea.peakPeriod.toFixed(1)} s, ${fetch}`;
+}
+
 const coastUrl = new URL('coast/forth', document.baseURI).href;
 loadTerrain(coastUrl)
   .then((loaded) => {
     terrain = loaded;
+    updateSea(true);
     chart.setTerrain(loaded);
     view.scene.add(buildLand(loaded));
     const credit = `${loaded.meta.attribution} Not for navigation.`;
@@ -138,7 +160,14 @@ windSpeedInput.addEventListener('input', syncWind);
 windDirInput.addEventListener('input', syncWind);
 timeScaleInput.addEventListener('change', () => (timeScale = Number(timeScaleInput.value)));
 document.getElementById('reset')!.addEventListener('click', reset);
+// ?wind=knots,direction starts in that wind, with the sea already built.
+const requestedWind = new URLSearchParams(window.location.search).get('wind')?.split(',').map(Number);
+if (requestedWind && requestedWind.every(Number.isFinite)) {
+  windSpeedInput.value = String(requestedWind[0]);
+  if (requestedWind[1] !== undefined) windDirInput.value = String(requestedWind[1]);
+}
 syncWind();
+updateSea(true);
 
 // Autopilot.
 const pilotInputs = () => ({ heading: state.heading, yawRate: state.r, awa: telemetry.awa });
@@ -244,8 +273,11 @@ function frame(timestamp: number): void {
     }
   }
 
-  boat.update(state, telemetry, state.time);
-  seaMarks?.update(state.time, view.camera.position);
+  updateSea();
+  sea.advance(state.time, state.east, -state.north);
+  view.setSea(sea);
+  boat.update(state, telemetry, state.time, sea);
+  seaMarks?.update(state.time, view.camera.position, sea);
   navigationLights.update(view.camera.position);
   chart.update(state, frameDt);
   trail.add(state.east, -state.north);
@@ -262,7 +294,7 @@ function frame(timestamp: number): void {
   hudTimer -= frameDt;
   if (hudTimer <= 0) {
     const position = terrain ? formatLatLon(toLatLon(terrain.meta.origin, state)) : '';
-    hud.update(state, controls, telemetry, paused, pilot, pilotMode, { position, aground });
+    hud.update(state, controls, telemetry, paused, pilot, pilotMode, { position, aground, sea: describeSea() });
     hudTimer = 0.1;
   }
   keys.endFrame();

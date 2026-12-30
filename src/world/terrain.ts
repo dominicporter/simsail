@@ -35,6 +35,12 @@ export class Terrain {
     return this.heights[j * this.meta.cols + i]! * this.meta.scale;
   }
 
+  /** Whether a position is inside the grid. */
+  covers(east: number, north: number): boolean {
+    const { cell, cols, rows, west, south } = this.meta;
+    return east >= west && north >= south && east <= west + (cols - 1) * cell && north <= south + (rows - 1) * cell;
+  }
+
   /** Height at a position, interpolated between grid points, m. */
   heightAt(east: number, north: number): number {
     const { cell, cols, rows, west, south } = this.meta;
