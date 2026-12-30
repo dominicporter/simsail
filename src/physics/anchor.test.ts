@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { catalac8m } from '../boats/catalac8m';
 import { diamond24 } from '../boats/diamond24';
 import { snowgoose37Elite } from '../boats/snowgoose37Elite';
-import { anchorPull, bridleLayout, dragAnchor, holdingPower, hookPosition, reach, rodeTension, scopeFor, type Anchor } from './anchor';
+import { anchorPull, bridleLayout, dragAnchor, holdingPower, reach, rodeTension, scopeFor, type Anchor } from './anchor';
 import { initialState, stepBoat, type BoatState, type Controls } from './boat';
 import type { BoatSpec } from './boatSpec';
 import { DEG, KNOT } from './units';
@@ -62,40 +62,38 @@ describe('anchoring', () => {
     expect(state.east).toBeGreaterThan(0);
   });
 
-  it('holds a catamaran steadier on a bridle than on a single line from the bows', () => {
-    const swing = (spec: BoatSpec): number => {
-      let state = initialState({ heading: 120 * DEG, u: 0, mainHoist: 0, jibHoist: 0 });
-      const set: Anchor = { ...hookPosition(spec, state), depth: 5, rode: scopeFor(5) };
+  it('swings round on the bridle to lie head to wind, even from lying stern to the anchor', () => {
+    // Not exactly 180°: that balance is unstable, and any real gust or wave tips her off it.
+    for (const startHeading of [120, 175, 240]) {
+      let state = initialState({ heading: startHeading * DEG, u: 0, mainHoist: 0, jibHoist: 0 });
+      // Let go off the stern side, as if she had drifted back over it.
+      const set: Anchor = { east: state.east - 8 * Math.sin(state.heading), north: state.north - 8 * Math.cos(state.heading), depth: 5, rode: scopeFor(5) };
       const wind = new ConstantWind(12 * KNOT, 0);
-      let lo = Infinity;
-      let hi = -Infinity;
-      for (let k = 0; k < 600 * 30; k++) {
-        state = stepBoat(spec, state, sailsDown, wind, 1 / 30, set).state;
-        if (k > 300 * 30) {
-          const heading = Math.atan2(Math.sin(state.heading), Math.cos(state.heading));
-          lo = Math.min(lo, heading);
-          hi = Math.max(hi, heading);
-        }
-      }
-      // Ends up head to wind either way.
-      expect(Math.abs(lo)).toBeLessThan(15 * DEG);
-      expect(Math.abs(hi)).toBeLessThan(15 * DEG);
-      return hi - lo;
-    };
-    expect(swing(snowgoose37Elite)).toBeLessThan(swing({ ...snowgoose37Elite, anchorBridle: undefined }));
+      for (let k = 0; k < 400 * 30; k++) state = stepBoat(snowgoose37Elite, state, sailsDown, wind, 1 / 30, set).state;
+      expect(Math.abs(turn(state.heading, 0))).toBeLessThan(15 * DEG);
+    }
   });
 
-  it('pulls through one bridle leg, from one bow, once the chain comes from well off to one side', () => {
+  it('lets the rope bridle follow the chain: shared ahead, one leg off to the side, under the boat astern', () => {
+    const spec = snowgoose37Elite;
     const state = initialState({ heading: 0, u: 0 });
-    // Chain off to starboard and ahead: the port leg comes taut, and the hook swings out along it.
-    const set: Anchor = { east: 40, north: 40, depth: 5, rode: 50 };
-    const { bows, hook } = bridleLayout(snowgoose37Elite, state, set);
-    const port = bows[0]!;
-    expect(Math.hypot(hook.east - port.east, hook.north - port.north)).toBeCloseTo(snowgoose37Elite.anchorBridle!.leg, 5);
-    // Dead ahead, both legs share it and the hook sits on the centre line.
-    const ahead = bridleLayout(snowgoose37Elite, state, { ...set, east: 0, north: 60 });
-    expect(ahead.hook.east).toBeCloseTo(0, 5);
-    expect(anchorPull(snowgoose37Elite, state, { ...set, east: 0, north: 60 }).n).toBeCloseTo(0, 5);
+    const leg = spec.anchorBridle!.leg;
+    const length = (a: { east: number; north: number; height: number }, b: typeof a): number =>
+      Math.hypot(a.east - b.east, a.north - b.north, a.height - b.height);
+    // Dead ahead, both legs share it: the hook sits on the centre line, ahead of the bows, and there is no turning moment.
+    const ahead: Anchor = { east: 0, north: 60, depth: 5, rode: 50 };
+    const centred = bridleLayout(spec, state, ahead);
+    expect(centred.hook.east).toBeCloseTo(0, 5);
+    expect(centred.hook.north).toBeGreaterThan(centred.bows[0]!.north);
+    expect(anchorPull(spec, state, ahead).n).toBeCloseTo(0, 5);
+    // Off to starboard: the port leg comes taut and points at the anchor; the starboard leg goes slack.
+    const side = bridleLayout(spec, state, { ...ahead, east: 60, north: 10 });
+    expect(length(side.hook, side.bows[0]!)).toBeCloseTo(leg, 5);
+    expect(length(side.hook, side.bows[1]!)).toBeLessThan(leg);
+    // Astern: the hook swings back under the bridgedeck, between the hulls.
+    const astern = bridleLayout(spec, state, { ...ahead, north: -60 });
+    expect(astern.hook.north).toBeLessThan(astern.bows[0]!.north);
+    expect(Math.abs(astern.hook.east)).toBeLessThan(spec.hull.spacing / 2);
   });
 
   it('drags towards the boat when pulled harder than it holds', () => {

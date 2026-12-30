@@ -4,9 +4,6 @@ import type { BoatState } from '../physics/boat';
 import type { BoatSpec } from '../physics/boatSpec';
 
 const POINTS = 16;
-/** Height of the bridle's hook above the water, m: it hangs just clear. */
-const HOOK_HEIGHT = 0.3;
-
 /**
  * The anchor rode: the bridle's legs from each bow down to the hook (or the
  * bow roller, without a bridle), then the chain into the water, hanging in a
@@ -36,12 +33,11 @@ export class AnchorRode {
     this.root.visible = anchor !== null;
     if (!anchor) return;
     const { bows, hook } = bridleLayout(this.spec, state, anchor);
-    const deck = this.spec.rig.deckHeight;
     const hasBridle = this.bridle.visible;
-    const top = hasBridle ? HOOK_HEIGHT : deck;
+    const top = hook.height;
     if (hasBridle) {
       bows.forEach((bow, k) => {
-        this.bridlePositions.set([bow.east, deck, -bow.north, hook.east, HOOK_HEIGHT, -hook.north], k * 6);
+        this.bridlePositions.set([bow.east, bow.height, -bow.north, hook.east, hook.height, -hook.north], k * 6);
       });
       this.bridle.geometry.attributes.position!.needsUpdate = true;
     }

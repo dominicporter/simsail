@@ -136,6 +136,8 @@ export interface BoatSpec {
   anchorBridle?: {
     /** Length of each leg, bow to hook, m. */
     leg: number;
+    /** Height of the deck where each leg is made fast at the bow, m above the waterline. */
+    height: number;
   };
   windage: {
     /** Area facing the wind from ahead and from abeam, m². */

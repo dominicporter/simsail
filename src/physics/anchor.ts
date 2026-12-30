@@ -50,77 +50,87 @@ const TAUT_STIFFNESS = 30_000;
 /** Damping of the bridle or snubber and the chain, N per m/s of the boat moving away. */
 const DAMPING = 2500;
 
-type BodyPoint = [x: number, y: number];
-type WorldPoint = { east: number; north: number };
+/** A point in body axes: x forward, y to starboard, z up from the waterline, m. */
+type BodyPoint = [x: number, y: number, z: number];
+type WorldPoint = { east: number; north: number; height: number };
 
 /**
- * Where the rode is made fast, in body axes (x forward, y starboard, m): a
- * catamaran's bridle runs from each bow to a hook on the chain ahead of the
- * boat; otherwise the chain comes straight off the bow roller.
+ * Where the rode is made fast: a catamaran's bridle runs from each bow to a
+ * hook on the chain; otherwise the chain comes straight off the bow roller.
  */
-export function rodeGeometry(spec: BoatSpec): { bows: BodyPoint[]; hook: BodyPoint; leg: number } {
-  const x = spec.loa / 2 - 0.2;
+function bowPoints(spec: BoatSpec): { bows: BodyPoint[]; leg: number } {
   const bridle = spec.anchorBridle;
-  if (!bridle || spec.hull.count < 2) return { bows: [[x, 0]], hook: [x, 0], leg: 0 };
+  if (!bridle || spec.hull.count < 2) return { bows: [[spec.loa / 2 - 0.2, 0, spec.rig.deckHeight]], leg: 0 };
+  // Made fast on deck just aft of each bow.
+  const x = spec.loa / 2 - 0.5;
   const half = spec.hull.spacing / 2;
-  const ahead = Math.sqrt(Math.max(0, bridle.leg ** 2 - half ** 2));
-  return { bows: [[x, -half], [x, half]], hook: [x + ahead, 0], leg: bridle.leg };
+  return { bows: [[x, -half, bridle.height], [x, half, bridle.height]], leg: Math.max(bridle.leg, half) };
 }
 
-function toWorld(state: BoatState, [x, y]: BodyPoint): WorldPoint {
-  const sinH = Math.sin(state.heading);
-  const cosH = Math.cos(state.heading);
-  return { east: state.east + x * sinH + y * cosH, north: state.north + x * cosH - y * sinH };
-}
-
-/** Where the chain leaves the boat (the bridle's hook, or the bow), with the bridle laid out straight. */
-export function hookPosition(spec: BoatSpec, state: BoatState): WorldPoint {
-  return toWorld(state, rodeGeometry(spec).hook);
-}
+const along = (from: BodyPoint, direction: BodyPoint, length: number): BodyPoint => [
+  from[0] + direction[0] * length,
+  from[1] + direction[1] * length,
+  from[2] + direction[2] * length,
+];
+const gap = (a: BodyPoint, b: BodyPoint): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /**
- * Where the chain pulls from. With both bridle legs taut that is the hook;
- * once the boat sheers far enough for the chain to come from outside the
- * angle between the legs, the leg on the other side goes slack and the pull
- * comes straight from one bow, through the taut leg.
+ * Where the bridle's hook ends up when the chain pulls it along `pull` (a unit
+ * vector in body axes). Being rope, the bridle lets the hook go as far that
+ * way as both legs allow: with the chain ahead both legs share the load and
+ * the hook sits ahead of the bows; with it off to one side the leg on the
+ * far side goes slack and the other points straight at the anchor; with the
+ * anchor astern the hook swings back under the bridgedeck.
  */
-function loadPath(spec: BoatSpec, state: BoatState, anchor: Anchor): { at: BodyPoint; distance: number; dE: number; dN: number } {
-  const { bows, hook, leg } = rodeGeometry(spec);
-  const h = toWorld(state, hook);
-  const dE = anchor.east - h.east;
-  const dN = anchor.north - h.north;
-  const distance = Math.hypot(dE, dN);
-  if (bows.length < 2 || distance < 1e-6) return { at: hook, distance, dE, dN };
-  // Direction of the chain in body axes.
+export function hookFor(spec: BoatSpec, pull: BodyPoint): BodyPoint {
+  const { bows, leg } = bowPoints(spec);
+  if (bows.length < 2) return bows[0]!;
+  const [port, starboard] = bows as [BodyPoint, BodyPoint];
+  // One leg taking it all, if the other can reach.
+  for (const [bow, other] of [[port, starboard], [starboard, port]] as const) {
+    const hook = along(bow, pull, leg);
+    if (gap(hook, other) <= leg + 1e-9) return hook;
+  }
+  // Both legs taut: the hook lies on the circle where they meet, as far along the pull as it goes.
+  const middle: BodyPoint = [(port[0] + starboard[0]) / 2, 0, (port[2] + starboard[2]) / 2];
+  const radius = Math.sqrt(Math.max(0, leg ** 2 - (starboard[1] - port[1]) ** 2 / 4));
+  const across: BodyPoint = [pull[0], 0, pull[2]];
+  const size = Math.hypot(across[0], across[2]);
+  return size < 1e-9 ? along(middle, [1, 0, 0], radius) : along(middle, [across[0] / size, 0, across[2] / size], radius);
+}
+
+function toWorld(state: BoatState, [x, y, z]: BodyPoint): WorldPoint {
   const sinH = Math.sin(state.heading);
   const cosH = Math.cos(state.heading);
-  const px = dE * sinH + dN * cosH;
-  const py = dE * cosH - dN * sinH;
-  const halfAngle = Math.atan2(bows[1]![1], hook[0] - bows[1]![0]);
-  const angle = Math.atan2(py, px);
-  if (Math.abs(angle) <= halfAngle) return { at: hook, distance, dE, dN };
-  // Chain off to starboard: the port leg takes it, and the reverse. With the
-  // chain astern it runs back under the boat from between the bows, and pulls
-  // her round to face it.
-  const bow: BodyPoint = Math.abs(angle) > Math.PI / 2 ? [bows[0]![0], 0] : angle > 0 ? bows[0]! : bows[1]!;
-  const b = toWorld(state, bow);
-  const bE = anchor.east - b.east;
-  const bN = anchor.north - b.north;
-  return { at: bow, distance: Math.hypot(bE, bN) - leg, dE: bE, dN: bN };
+  return { east: state.east + x * sinH + y * cosH, north: state.north + x * cosH - y * sinH, height: z };
+}
+
+/** Where the chain leaves the boat with it leading straight ahead: where the anchor goes down. */
+export function hookPosition(spec: BoatSpec, state: BoatState): WorldPoint {
+  return toWorld(state, hookFor(spec, [1, 0, 0]));
+}
+
+/** The direction the chain pulls the hook, in body axes: towards the anchor and down into the water. */
+function pullDirection(spec: BoatSpec, state: BoatState, anchor: Anchor): BodyPoint {
+  const { bows } = bowPoints(spec);
+  const mid = toWorld(state, [bows[0]![0], 0, bows[0]![2]]);
+  const dE = anchor.east - mid.east;
+  const dN = anchor.north - mid.north;
+  const sinH = Math.sin(state.heading);
+  const cosH = Math.cos(state.heading);
+  const horizontal = Math.max(1, Math.hypot(dE, dN));
+  const px = (dE * sinH + dN * cosH) / horizontal;
+  const py = (dE * cosH - dN * sinH) / horizontal;
+  // The chain leaves the hook sloping down towards the bottom.
+  const pz = -(anchor.depth + mid.height) / horizontal;
+  const size = Math.hypot(px, py, pz);
+  return [px / size, py / size, pz / size];
 }
 
 /** The bows, the hook and the anchor as laid out now, for drawing the bridle and chain. */
 export function bridleLayout(spec: BoatSpec, state: BoatState, anchor: Anchor): { bows: WorldPoint[]; hook: WorldPoint } {
-  const { bows, leg } = rodeGeometry(spec);
-  const path = loadPath(spec, state, anchor);
-  const bowsWorld = bows.map((b) => toWorld(state, b));
-  if (path.at[1] === 0) {
-    return { bows: bowsWorld, hook: hookPosition(spec, state) };
-  }
-  // One leg taut: the hook lies along it, towards the anchor.
-  const from = toWorld(state, path.at);
-  const length = Math.hypot(path.dE, path.dN);
-  return { bows: bowsWorld, hook: { east: from.east + (path.dE / length) * leg, north: from.north + (path.dN / length) * leg } };
+  const hook = hookFor(spec, pullDirection(spec, state, anchor));
+  return { bows: bowPoints(spec).bows.map((b) => toWorld(state, b)), hook: toWorld(state, hook) };
 }
 
 /** How far the rode can reach across the bottom, pulled straight, m. */
@@ -139,24 +149,28 @@ export function rodeTension(anchor: Anchor, distance: number): number {
 }
 
 export function anchorPull(spec: BoatSpec, state: BoatState, anchor: Anchor): AnchorPull {
-  const { at, distance, dE, dN } = loadPath(spec, state, anchor);
-  const length = Math.hypot(dE, dN);
+  const at = hookFor(spec, pullDirection(spec, state, anchor));
+  const hook = toWorld(state, at);
+  const dE = anchor.east - hook.east;
+  const dN = anchor.north - hook.north;
+  const distance = Math.hypot(dE, dN);
   let tension = rodeTension(anchor, distance);
   const sinH = Math.sin(state.heading);
   const cosH = Math.cos(state.heading);
-  if (tension > 0 && length > 1e-6) {
-    // Velocity over the ground of the point taking the pull, including its swing as the boat yaws.
+  if (tension > 0 && distance > 1e-6) {
+    // Velocity over the ground of the hook, including its swing as the boat yaws.
     const [x, y] = at;
     const bu = state.u - state.r * y;
     const bv = state.v + state.r * x;
     const vEast = bu * sinH + bv * cosH;
     const vNorth = bu * cosH - bv * sinH;
-    const away = -(vEast * dE + vNorth * dN) / length;
+    const away = -(vEast * dE + vNorth * dN) / distance;
     tension = Math.max(0, tension + DAMPING * away);
   }
-  if (tension === 0 || length < 1e-6) return { fx: 0, fy: 0, n: 0, tension: 0, distance };
-  const fe = (tension * dE) / length;
-  const fn = (tension * dN) / length;
+  if (tension === 0 || distance < 1e-6) return { fx: 0, fy: 0, n: 0, tension: 0, distance };
+  // The pull acts along the chain through the hook (and so along any single taut leg).
+  const fe = (tension * dE) / distance;
+  const fn = (tension * dN) / distance;
   const fx = fe * sinH + fn * cosH;
   const fy = fe * cosH - fn * sinH;
   return { fx, fy, n: at[0] * fy - at[1] * fx, tension, distance };

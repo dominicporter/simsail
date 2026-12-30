@@ -176,7 +176,7 @@ export const diamond24: BoatSpec = {
   },
   rig,
   sails: { main, jib, staysail },
-  anchorBridle: { leg: 3.5 }, // ESTIMATE: about one and a half times the hull spacing
+  anchorBridle: { leg: 1.8, height: 1.05 }, // ESTIMATE: hook a metre or two ahead of the bows; made fast on deck at the bow sheer
   windage: {
     frontalArea: 4.0, // ESTIMATE: full-width cabin front and the two hulls
     sideArea: 9, // ESTIMATE

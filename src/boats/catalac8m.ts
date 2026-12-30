@@ -187,7 +187,7 @@ export const catalac8m: BoatSpec = {
   },
   rig,
   sails: { main, jib, staysail },
-  anchorBridle: { leg: 4.5 }, // ESTIMATE: about one and a half times the hull spacing
+  anchorBridle: { leg: 2.2, height: 0.8 }, // ESTIMATE: hook a metre or two ahead of the bows; made fast on deck at the bow sheer
   windage: {
     frontalArea: 5.5, // ESTIMATE: tall cabin front, raised shelter and the bridgedeck front
     sideArea: 11, // ESTIMATE
