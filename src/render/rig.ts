@@ -149,7 +149,7 @@ export class RigModel {
       local.x *= Math.sign(jibAngle) || 1;
       local.z *= Math.max(out, 0.01);
       this.jibSpin.updateWorldMatrix(true, false);
-      this.jibSheets.update(this.group.worldToLocal(this.jibSpin.localToWorld(local)));
+      this.jibSheets.update(this.group.worldToLocal(this.jibSpin.localToWorld(local)), this.jibSail.visible);
     }
     const rollRadius = 0.035 + 0.1 * Math.sqrt(1 - out);
     this.furledRoll.scale.set(rollRadius, 1, rollRadius);
@@ -256,8 +256,9 @@ class StaysailModel {
       const block = this.block!.position;
       block.x = THREE.MathUtils.clamp(clew.x, -sheeting.block.trackHalfWidth, sheeting.block.trackHalfWidth);
       setLine(this.blockSheet!, [clew, block]);
+      this.blockSheet!.visible = this.sail.visible;
     } else {
-      this.ledSheets!.update(clew);
+      this.ledSheets!.update(clew, this.sail.visible);
     }
   }
 }
@@ -286,11 +287,14 @@ class LedSheetModel {
     group.add(...this.lines);
   }
 
-  /** Only the working sheet, on the side the clew is on, is drawn; the lazy one would cut across the boat. */
-  update(clew: THREE.Vector3): void {
+  /**
+   * Only the working sheet, on the side the clew is on, is drawn; the lazy one
+   * would cut across the boat. With the sail down neither is.
+   */
+  update(clew: THREE.Vector3, sailSet = true): void {
     const working = clew.x < 0 ? 0 : 1;
     this.lines.forEach((line, i) => {
-      line.visible = i === working;
+      line.visible = sailSet && i === working;
       if (line.visible) setLine(line, [clew, ...this.leads[i]!]);
     });
   }
