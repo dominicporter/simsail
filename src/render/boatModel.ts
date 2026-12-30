@@ -76,7 +76,8 @@ export class BoatModel {
     for (const side of [-1, 1]) {
       const x = side * halfSpacing;
       add(new THREE.Mesh(hullGeo, hullSkin)).position.x = x;
-      add(new THREE.Mesh(deckGeo, deck)).position.x = x;
+      // The hull below casts the shadow; a deck skin casting its own stripes itself with acne.
+      add(new THREE.Mesh(deckGeo, deck), false).position.x = x;
       add(new THREE.Mesh(keelGeo, antifoul)).position.x = x;
 
       const rudderX = spec.rudder.centreOfPressure.x;
@@ -190,15 +191,48 @@ export class BoatModel {
     const e = look.cockpitEnclosure;
     const aft = e.backX;
     const roofThickness = 0.07;
+    // Flat hard top drawn in plan (across, fore-and-aft), with a window over the boom
+    // so the mainsail can be watched from the helm.
     const hardTopShape = new THREE.Shape();
-    hardTopShape.moveTo(e.windscreenTopX, e.roofHeight);
-    hardTopShape.lineTo(aft, e.roofHeight);
-    hardTopShape.lineTo(aft, e.roofHeight - roofThickness);
-    hardTopShape.lineTo(e.windscreenTopX, e.roofHeight - roofThickness);
-    const hardTopGeo = new THREE.ExtrudeGeometry(hardTopShape, { depth: 2 * e.halfWidth, bevelEnabled: false });
-    hardTopGeo.rotateY(Math.PI / 2);
-    hardTopGeo.translate(-e.halfWidth, 0, 0);
+    hardTopShape.moveTo(-e.halfWidth, aft);
+    hardTopShape.lineTo(e.halfWidth, aft);
+    hardTopShape.lineTo(e.halfWidth, e.windscreenTopX);
+    hardTopShape.lineTo(-e.halfWidth, e.windscreenTopX);
+    const roofWindow = {
+      halfWidth: ROOF_WINDOW_HALF_WIDTH,
+      frontX: e.windscreenTopX - 0.2,
+      backX: aft + 0.35,
+    };
+    const hole = new THREE.Path();
+    hole.moveTo(-roofWindow.halfWidth, roofWindow.backX);
+    hole.lineTo(-roofWindow.halfWidth, roofWindow.frontX);
+    hole.lineTo(roofWindow.halfWidth, roofWindow.frontX);
+    hole.lineTo(roofWindow.halfWidth, roofWindow.backX);
+    hardTopShape.holes.push(hole);
+    const hardTopGeo = new THREE.ExtrudeGeometry(hardTopShape, { depth: roofThickness, bevelEnabled: false });
+    // Plan (across, forward, up) to the boat frame (x starboard, z aft, y up).
+    hardTopGeo.rotateX(-Math.PI / 2);
+    hardTopGeo.translate(0, e.roofHeight - roofThickness, 0);
     add(new THREE.Mesh(hardTopGeo, gelcoat));
+    // Smoked clear panel: tinted from outside, the sail shows through it from below.
+    const roofGlass = new THREE.MeshStandardMaterial({
+      color: colours.clearPanel,
+      roughness: 0.1,
+      metalness: 0.2,
+      transparent: true,
+      opacity: 0.3,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const roofPane = add(
+      new THREE.Mesh(
+        new THREE.PlaneGeometry(2 * roofWindow.halfWidth, roofWindow.frontX - roofWindow.backX),
+        roofGlass,
+      ),
+      false,
+    );
+    roofPane.rotation.x = -Math.PI / 2;
+    roofPane.position.set(0, e.roofHeight - roofThickness / 2, -(roofWindow.frontX + roofWindow.backX) / 2);
 
     const cockpitScreenAt = (f: number, across: number) => {
       const x = c.backX + f * (e.windscreenTopX - c.backX);
@@ -345,6 +379,9 @@ export class BoatModel {
     this.wheel.rotation.z = -telemetry.rudder * WHEEL_TURNS_PER_RADIAN;
   }
 }
+
+/** Half the width of the clear panel in the hard top: from over the boom out above the helm, m. */
+const ROOF_WINDOW_HALF_WIDTH = 1.3;
 
 /** Short enough that the tie bar crosses the open aft deck, behind the enclosure. */
 const TILLER_LENGTH = 0.55;

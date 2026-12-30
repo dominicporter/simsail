@@ -117,7 +117,8 @@ based on the sail plan and photos.
 
 Press K (or Helm) to stand at the wheel, on the starboard side behind the
 coachroof, with your eyes just under the hard top. The cloth sides and back of
-the enclosure come off so you can see out, and the windscreen goes clear. Drag
+the enclosure come off so you can see out, and the windscreen goes clear. Look up
+through the clear panel in the hard top to watch the mainsail. Drag
 to look around, and scroll or pinch to zoom; press K again to go back to
 orbiting the boat from where you left it.
 
