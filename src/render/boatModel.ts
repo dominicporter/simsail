@@ -26,6 +26,11 @@ import { RigModel } from './rig';
 export class BoatModel {
   readonly root = new THREE.Group();
   private readonly hullGroup = new THREE.Group();
+
+  /** The hull and rig as they heel, pitch and heave: attach anything fixed to the boat here. */
+  get body(): THREE.Object3D {
+    return this.hullGroup;
+  }
   private readonly rudders: THREE.Object3D[] = [];
   private tieBar!: THREE.Mesh;
   private tieBarZ = 0;

@@ -138,7 +138,8 @@ const seabed: Seabed = {
 const chart = new ChartPlotter(document.getElementById('chart')!);
 // On a phone the chart starts hidden to leave room for the view; the Chart button shows it.
 if (isTouchLayout()) chart.toggleVisible();
-const navigationLights = new NavigationLights(boat.root, spec);
+// On the body, so the lights move with the hull and rig as she heels and pitches.
+const navigationLights = new NavigationLights(boat.body, spec);
 let night = false;
 const nightButton = document.getElementById('night') as HTMLButtonElement;
 function setNight(value: boolean): void {
