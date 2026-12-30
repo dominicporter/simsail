@@ -473,6 +473,7 @@ function frame(timestamp: number): void {
   boat.update(state, telemetry, state.time, sea);
   seaMarks?.update(state.time, view.camera.position, sea);
   buildings?.update(view.camera.position);
+  navigationLights.setAnchored(anchor !== null);
   navigationLights.update(view.camera.position);
   rode.update(state, anchor);
   chart.anchor = anchor;

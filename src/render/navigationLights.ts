@@ -7,15 +7,18 @@ const DEG = Math.PI / 180;
 const SIDELIGHT_ARC = 112.5 * DEG;
 
 /**
- * A sailing vessel's navigation lights: red to port, green to starboard and
- * white astern, each seen only from within its arc.
+ * A sailing vessel's lights at night. Under way: red to port, green to
+ * starboard and white astern, each seen only from within its arc. At anchor
+ * those go off and an all-round white anchor light shows at the masthead.
  */
 export class NavigationLights {
   private readonly port = lightSprite(0xff3b2a);
   private readonly starboard = lightSprite(0x3cff6e);
   private readonly stern = lightSprite(0xfff4d6);
+  private readonly anchorLight = lightSprite(0xfff4d6);
   private readonly local = new THREE.Vector3();
   private on = false;
+  private anchored = false;
 
   constructor(
     private readonly boat: THREE.Object3D,
@@ -27,7 +30,9 @@ export class NavigationLights {
     this.port.position.set(-halfSpacing, deck + 0.6, -(spec.loa / 2 - 0.5));
     this.starboard.position.set(halfSpacing, deck + 0.6, -(spec.loa / 2 - 0.5));
     this.stern.position.set(0, deck + 0.9, spec.loa / 2 - 0.4);
-    for (const light of [this.port, this.starboard, this.stern]) {
+    // On the masthead, as the rig is drawn: the mast rises from the deck to just above the hounds.
+    this.anchorLight.position.set(0, spec.rig.deckHeight + spec.rig.I + 0.5 + 0.2, -spec.rig.mastX);
+    for (const light of [this.port, this.starboard, this.stern, this.anchorLight]) {
       light.visible = false;
       setSpriteNight(light, true, 0.6, 0.03);
       boat.add(light);
@@ -38,8 +43,13 @@ export class NavigationLights {
     this.on = on;
   }
 
+  setAnchored(anchored: boolean): void {
+    this.anchored = anchored;
+  }
+
   update(camera: THREE.Vector3): void {
-    if (!this.on) {
+    this.anchorLight.visible = this.on && this.anchored;
+    if (!this.on || this.anchored) {
       this.port.visible = this.starboard.visible = this.stern.visible = false;
       return;
     }

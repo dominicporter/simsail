@@ -208,7 +208,8 @@ Night mode (L) swaps the sun for a moon in the south-east, with stars and a
 dark sea. Buoy, beacon and harbour lights show as points that stay the same
 size on screen and fade out towards their charted range (or a typical one
 where the data has none). The boat shows its navigation lights, red to port,
-green to starboard and white astern, each only from within its proper arc.
+green to starboard and white astern, each only from within its proper arc. At
+anchor they go off and an all-round white anchor light shows at the masthead.
 The chart plotter dims, as real ones do at night.
 
 ## Chart plotter
